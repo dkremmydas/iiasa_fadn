@@ -21,8 +21,6 @@
 library(data.table)
 library(ifmcapRtools)
 
-library(gdxrrw)
-igdx(dirname(Sys.which('gams')))
 
 
 
@@ -79,26 +77,6 @@ print(CONFIG);
 
 
 
-GDX.list[["METADATA"]] = list(
-  domains = c("*"),
-  ts = "Metadata on the file",
-  data = rbindlist(use.names = TRUE,
-                   c(
-                     lapply(names(CONFIG), function(param) {
-                       if(length(CONFIG[[param]])==1) {
-                         param_value = CONFIG[[param]]
-                       } else {
-                         param_value = paste0(CONFIG[[param]],collapse = ", ")
-                       }
-                       data.table(VARIABLE = param, ts = param_value)
-
-                     }),
-                     list(data.table(VARIABLE="DATE_CREATED",ts=format(Sys.time(), "%Y/%m/%d")),
-                          data.table(VARIABLE="TIME_CREATED",ts=format(Sys.time(), "%H:%M")),
-                          data.table(VARIABLE="SOURCE_SCRIPT",ts="02_convert_to_tables.R")
-                     )
-                   ))
-)
 
 
 
@@ -1051,6 +1029,64 @@ message("Loaded TABLE_M with ", nrow(TABLE_M), " rows and ", ncol(TABLE_M), " co
 
 
 
+## [TABLE_SE] Standard REsults ----
+#'----------------------------------------------------------------
+
+cols.to.load = c("ID",col.codes.se.dt$common.name,"SYS02")
+
+if (length(RDS_FILES) == 0L) {
+  stop("No RDS files found in ", file.path(CONFIG$database_dir, "01_fadn_rds"))
+}
+
+
+message("Loading Table SE information")
+message("Found ", length(RDS_FILES), " RDS files to load.")
+
+#B. Load files with progress bar
+tmp1 <- vector("list", length(RDS_FILES))
+
+pb <- txtProgressBar(min = 0, max = length(RDS_FILES), style = 3)
+
+for (i in seq_along(RDS_FILES)) {
+  tmp2 <- readRDS(RDS_FILES[i])
+
+  if (!is.data.table(tmp2)) {
+    tmp2 <- as.data.table(tmp2)
+  }
+
+  # --- Keep only required columns (robust to missing ones)
+  tmp5 <- intersect(cols.to.load, names(tmp2))
+
+  if (length(tmp5) == 0L) {
+    warning("No matching columns in ", basename(RDS_FILES[i]))
+    tmp1[[i]] <- NULL
+  } else {
+    tmp2 <- tmp2[, ..tmp5]
+    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp1[[i]] <- tmp2
+  }
+
+  setTxtProgressBar(pb, i)
+}
+close(pb)
+
+#C. Combine
+TABLE_SE <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
+
+
+message("Loaded TABLE_SE with ", nrow(TABLE_SE), " rows and ", ncol(TABLE_SE), " columns.")
+
+
+
+
+
+
+
+
+
+
+
 # Save tables ----
 #'----------------------------------------------------------------
 
@@ -1066,4 +1102,4 @@ saveRDS(TABLE_I,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_I.RD
 
 saveRDS(TABLE_M,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_M.RDS"))
 
-
+saveRDS(TABLE_SE,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_SE.RDS"))

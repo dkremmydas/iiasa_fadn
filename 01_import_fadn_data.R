@@ -21,8 +21,6 @@
 library(data.table)
 library(ifmcapRtools)
 
-library(gdxrrw)
-igdx(dirname(Sys.which('gams')))
 
 
 
@@ -76,30 +74,6 @@ if (length(args) > 0) {
 
 
 print(CONFIG);
-
-
-
-
-GDX.list[["METADATA"]] = list(
-  domains = c("*"),
-  ts = "Metadata on the file",
-  data = rbindlist(use.names = TRUE,
-                   c(
-                     lapply(names(CONFIG), function(param) {
-                       if(length(CONFIG[[param]])==1) {
-                         param_value = CONFIG[[param]]
-                       } else {
-                         param_value = paste0(CONFIG[[param]],collapse = ", ")
-                       }
-                       data.table(VARIABLE = param, ts = param_value)
-
-                     }),
-                     list(data.table(VARIABLE="DATE_CREATED",ts=format(Sys.time(), "%Y/%m/%d")),
-                          data.table(VARIABLE="TIME_CREATED",ts=format(Sys.time(), "%H:%M")),
-                          data.table(VARIABLE="SOURCE_SCRIPT",ts="01_import_fadn_data.R")
-                     )
-                   ))
-)
 
 
 
