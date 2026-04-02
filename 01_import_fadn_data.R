@@ -166,7 +166,7 @@ message("Converting ", n_files, " files to RDS in ", out_dir)
 
 for (i in seq_len(n_files)) {
   tryCatch({
-    tmp1 <- fread(FILES_TO_LOAD$filepath[i])
+    tmp1 <- fread(FILES_TO_LOAD$filepath[i], colClasses = list(factor = "ID"))
     out_name <- paste0(tools::file_path_sans_ext(FILES_TO_LOAD$filename[i]), ".rds")
     out_path <- file.path(out_dir, out_name)
     saveRDS(tmp1, out_path)
