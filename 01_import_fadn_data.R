@@ -46,6 +46,9 @@ CONFIG = list(
   #Where the database folder is
   database_dir = "E:/iiasa_fadn/database",
 
+  #what is the directory to save the data from this step
+  save_folder =  "01_fadn_rds",
+
   #Where the external data is
   external_data="E:/iiasa_fadn/external_data",
 
@@ -56,7 +59,7 @@ CONFIG = list(
   fadn_import_regex="^[A-Z]{3}(201[4-9]|2020)\\.csv$",
 
   #Where to save a report file of this step
-  report_file="01_fadn_rds/_report.xlsx"
+  report_file="_report.xlsx"
 )
 
 # Parse command-line arguments and update CONFIG
@@ -124,7 +127,7 @@ message("Found ", nrow(FILES_TO_LOAD), " files to load.")
 # Convert to RDS ----
 #'------------------------------------------------------------------------------
 
-out_dir <- file.path(CONFIG$database_dir, "01_fadn_rds")
+out_dir <- file.path(CONFIG$database_dir, CONFIG$save_folder)
 
 FILES_TO_LOAD[, converted := FALSE]
 FILES_TO_LOAD[, convert_error := NA_character_]
@@ -165,7 +168,7 @@ message("Converted ", sum(FILES_TO_LOAD$converted), " / ", n_files, " files to R
 #'------------------------------------------------------------------------------
 EXCEL.list[["FILES LOADED"]] = FILES_TO_LOAD
 
-save_to_excel(EXCEL.list,paste0(CONFIG$database_dir,"/",CONFIG$report_file))
+save_to_excel(EXCEL.list,file.path(CONFIG$database_dir,CONFIG$save_folder,CONFIG$report_file))
 
 
 

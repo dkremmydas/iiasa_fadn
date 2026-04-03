@@ -48,14 +48,14 @@ CONFIG = list(
   #Where the database folder is
   database_dir = "E:/iiasa_fadn/database",
 
+  #what is the directory to save the data from this step
+  save_folder =  "02_convert_to_tables",
+
   #Where the external data is
   external_data="E:/iiasa_fadn/external_data",
 
   #Where the fadn raw csv files are
-  fadn_metadata="E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R",
-
-  #Where to save a report file of this step
-  report_file="02_convert_to_tables/_report.xlsx"
+  fadn_metadata="E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R"
 )
 
 # Parse command-line arguments and update CONFIG
@@ -86,7 +86,7 @@ print(CONFIG);
 ## Create directories ----
 #'------------------------------------------------------------------------------
 
-dir.create(paste0(CONFIG$database_dir,"/02_convert_to_tables" ), recursive = TRUE)
+dir.create(file.path(CONFIG$database_dir,CONFIG$save_folder ), recursive = TRUE)
 
 
 
@@ -161,7 +161,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
@@ -217,7 +217,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
@@ -250,7 +250,7 @@ if (length(RDS_FILES) == 0L) {
 
 message("Loading Table D information")
 message("Found ", length(RDS_FILES), " RDS files to load.")
-W
+
 #B. Load files with progress bar
 tmp1 <- vector("list", length(RDS_FILES))
 
@@ -271,7 +271,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
@@ -325,7 +325,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
@@ -384,7 +384,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp2 = melt(
       tmp2,
@@ -967,7 +967,7 @@ kable_print(
 ### [TABLE_I]  ----
 #'-----------------------------------------------------
 
-TABLE_I = TABLE_I_7[,.(ID,YEAR,CROP,A,TA<IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)]
+TABLE_I = TABLE_I_7[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)]
 
 
 
@@ -1007,7 +1007,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp2 = melt(
       tmp2,
@@ -1031,6 +1031,7 @@ message("Loaded TABLE_M with ", nrow(TABLE_M), " rows and ", ncol(TABLE_M), " co
 
 ## [TABLE_SE] Standard REsults ----
 #'----------------------------------------------------------------
+#' Although SE is a big table, it is not sparse. So we keep it in wide format and do not convert it in long format
 
 cols.to.load = c("ID",col.codes.se.dt$common.name,"SYS02")
 
@@ -1062,7 +1063,7 @@ for (i in seq_along(RDS_FILES)) {
     tmp1[[i]] <- NULL
   } else {
     tmp2 <- tmp2[, ..tmp5]
-    tmp2[, SOURCE_FILE := basename(RDS_FILES[i])]
+    tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
     tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
@@ -1083,23 +1084,19 @@ message("Loaded TABLE_SE with ", nrow(TABLE_SE), " rows and ", ncol(TABLE_SE), "
 
 
 
-
-
-
-
 # Save tables ----
 #'----------------------------------------------------------------
 
-saveRDS(TABLE_AB,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_AB.RDS"))
+saveRDS(TABLE_AB,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_AB.RDS"))
 
-saveRDS(TABLE_C,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_C.RDS"))
+saveRDS(TABLE_C,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS"))
 
-saveRDS(TABLE_D,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_D.RDS"))
+saveRDS(TABLE_D,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS"))
 
-saveRDS(TABLE_H,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_H.RDS"))
+saveRDS(TABLE_H,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS"))
 
-saveRDS(TABLE_I,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_I.RDS"))
+saveRDS(TABLE_I,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
 
-saveRDS(TABLE_M,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_M.RDS"))
+saveRDS(TABLE_M,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS"))
 
-saveRDS(TABLE_SE,file.path(CONFIG$database_dir,"02_convert_to_tables","TABLE_SE.RDS"))
+saveRDS(TABLE_SE,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS"))
