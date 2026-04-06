@@ -1,4 +1,4 @@
-﻿# iiasa_fadn
+﻿# GLOBIOM fadn module
 
 FADN layer for IIASA GLOBIOM.
 
