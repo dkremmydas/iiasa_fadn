@@ -19,6 +19,3 @@ It is using R.
 - `run_all.bat` — run the sequence of scripts in order
 - You can also run individual steps by running the corresponding R file through Rstudio
 
-## Notes
-
-This README is intentionally generic and focuses on the repository structure rather than implementation details.
