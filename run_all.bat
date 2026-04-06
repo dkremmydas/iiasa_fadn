@@ -66,7 +66,7 @@ echo ===========================================================================
   save_folder="02_convert_to_tables"
 
 if !errorlevel! neq 0 (
-  echo ERROR: Step 2 (02_convert_to_tables.R) failed with exit code !errorlevel!
+  echo ERROR: Step 2 -- 02_convert_to_tables.R failed with exit code !errorlevel!
   exit /b !errorlevel!
 )
 
@@ -84,7 +84,7 @@ echo ===========================================================================
   save_folder="03_outliers"
 
 if !errorlevel! neq 0 (
-  echo ERROR: Step 3 (03_outliers.R) failed with exit code !errorlevel!
+  echo ERROR: Step 3 -- 03_outliers.R failed with exit code !errorlevel!
   exit /b !errorlevel!
 )
 
