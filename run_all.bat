@@ -18,6 +18,9 @@ set "DATABASE_DIR=E:/iiasa_fadn/database"
 set "EXTERNAL_DATA_DIR=E:/iiasa_fadn/external_data"
 SET "FADN_RAW_CSV_DIR=U:/SCIENTIFIC/FARM @ U/fadn"
 
+REM Other configuration
+SET "FADN_IMPORT_REGEX=^[A-Z]{3}(201[4-9]|2020)\\.csv$"
+
 REM Path to Rscript executable
 set "RSCRIPT_PATH=C:\Program Files\R\R-4.5.2\bin\Rscript.exe"
 
@@ -33,7 +36,6 @@ if !errorlevel! equ 0 (
   
   "%RSCRIPT_PATH%" 00_init.R ^
     database_dir="%DATABASE_DIR%" ^
-    code_dir="%CODE_DIR%" ^
     cran_repo="%CRAN_REPO%"
   
   if !errorlevel! neq 0 (
@@ -54,8 +56,9 @@ if !errorlevel! equ 0 (
   
   "%RSCRIPT_PATH%" 01_import_fadn_data.R ^
     database_dir="%DATABASE_DIR%" ^
-    code_dir="%CODE_DIR%" ^
-    save_folder="01_fadn_rds"
+    save_folder="01_fadn_rds" ^
+    raw_csv_dir="%FADN_RAW_CSV_DIR%" ^
+    import_regex="%FADN_IMPORT_REGEX%"
   
   if !errorlevel! neq 0 (
     echo ERROR: Step 1 -- 01_import_fadn_data.R failed with exit code !errorlevel!
@@ -75,7 +78,6 @@ echo !RUN_STEPS! | findstr /i "2" >nul 2>&1
 if !errorlevel! equ 0 (
   "%RSCRIPT_PATH%" 02_convert_to_tables.R ^
     database_dir="%DATABASE_DIR%" ^
-    code_dir="%CODE_DIR%" ^
     load_folder="01_fadn_rds" ^
     save_folder="02_convert_to_tables"
   
