@@ -55,7 +55,10 @@ CONFIG = list(
   external_data="E:/iiasa_fadn/external_data",
 
   #Where the fadn raw csv files are
-  fadn_metadata="E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R"
+  fadn_metadata="E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R",
+
+  #Where to save a report file of this step
+  report_file="_report.xlsx"
 )
 
 # Parse command-line arguments and update CONFIG
@@ -119,6 +122,11 @@ RDS_FILES <- list.files(
 )
 
 
+EXCEL.list[["RDS_FILES"]] = data.table(
+  filename = basename(RDS_FILES),
+  filepath = RDS_FILES
+)
+
 
 ## [TABLE_AB] ----
 #'-------------------------------------------------------------------
@@ -173,7 +181,9 @@ close(pb)
 #C. Combine
 TABLE_AB <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
 
+EXCEL.list[["Missing columns"]] = list()
 
+EXCEL.list[["Missing columns"]][["Table A+B"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_AB)))
 
 message("Loaded TABLE_AB with ", nrow(TABLE_AB), " rows and ", ncol(TABLE_AB), " columns.")
 
@@ -229,6 +239,7 @@ close(pb)
 #C. Combine
 TABLE_C <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
 
+EXCEL.list[["Missing columns"]][["Table C"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_C)))
 
 message("Loaded TABLE_C with ", nrow(TABLE_C), " rows and ", ncol(TABLE_C), " columns.")
 
@@ -283,6 +294,7 @@ close(pb)
 #C. Combine
 TABLE_D <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
 
+EXCEL.list[["Missing columns"]][["Table D"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_D)))
 
 message("Loaded TABLE_D with ", nrow(TABLE_D), " rows and ", ncol(TABLE_D), " columns.")
 
@@ -337,6 +349,7 @@ close(pb)
 #C. Combine
 TABLE_H <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
 
+EXCEL.list[["Missing columns"]][["Table H"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_H)))
 
 message("Loaded TABLE_H with ", nrow(TABLE_H), " rows and ", ncol(TABLE_H), " columns.")
 
@@ -1024,6 +1037,7 @@ close(pb)
 #C. Combine
 TABLE_M <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
 
+EXCEL.list[["Missing columns"]][["Table M"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_M)))
 
 message("Loaded TABLE_M with ", nrow(TABLE_M), " rows and ", ncol(TABLE_M), " columns.")
 
@@ -1075,6 +1089,7 @@ close(pb)
 #C. Combine
 TABLE_SE <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
 
+EXCEL.list[["Missing columns"]][["Table SE"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_SE)))
 
 message("Loaded TABLE_SE with ", nrow(TABLE_SE), " rows and ", ncol(TABLE_SE), " columns.")
 
@@ -1100,3 +1115,5 @@ saveRDS(TABLE_I,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
 saveRDS(TABLE_M,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS"))
 
 saveRDS(TABLE_SE,file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS"))
+
+save_to_excel(EXCEL.list,file.path(CONFIG$database_dir,CONFIG$save_folder,CONFIG$report_file))
