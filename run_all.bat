@@ -8,43 +8,34 @@ setlocal enabledelayedexpansion
 REM Configuration Variables
 REM ============================================================================
 
-REM What steps to run (0, 1, 2, 3)
-REM For example, to run only steps 0 and 2, set RUN_STEPS=0 2
-set "RUN_STEPS=0 1 2 3"
+REM What steps to run (1, 2, 3)
+REM For example, to run only steps 1 and 3, set RUN_STEPS=1 3
+set "RUN_STEPS=1 2 3"
 
-REM Directory paths
-set "CODE_DIR=E:/iiasa_fadn/code"
-set "DATABASE_DIR=E:/iiasa_fadn/database"
-set "EXTERNAL_DATA_DIR=E:/iiasa_fadn/external_data"
-SET "FADN_RAW_CSV_DIR=U:/SCIENTIFIC/FARM @ U/fadn"
+REM Default database directory for bootstrapping
+set "DATABASE_DIR=E:\iiasa_fadn\database"
 
 REM Other configuration
-SET "FADN_IMPORT_REGEX=^[A-Z]{3}(201[4-9]|2020)\\.csv$"
+set "FADN_IMPORT_REGEX=^[A-Z]{3}(201[4-9]|2020)\\.csv$"
 
-REM Path to Rscript executable
-set "RSCRIPT_PATH=C:\Program Files\R\R-4.5.2\bin\Rscript.exe"
 
-REM CRAN Mirror
-set "CRAN_REPO=https://cloud.r-project.org"
+REM Load configuration from config.ini
+set "CONFIG_FILE=%DATABASE_DIR%\config.ini"
+if not exist "%CONFIG_FILE%" (
+  echo config.ini not found at %CONFIG_FILE%. Please run install.bat first.
+  exit /b 1
+)
 
-echo.
-echo Step 0: Initialization - Creating directory structure
-echo ============================================================================
-echo !RUN_STEPS! | findstr /i "0" >nul 2>&1
-if !errorlevel! equ 0 (
-  cd /d "%CODE_DIR%"
-  
-  "%RSCRIPT_PATH%" 00_init.R ^
-    database_dir="%DATABASE_DIR%" ^
-    cran_repo="%CRAN_REPO%"
-  
-  if !errorlevel! neq 0 (
-    echo ERROR: Step 0 -- 00_init.R failed with exit code !errorlevel!
-    exit /b !errorlevel!
-  )
-  echo Step 0 completed successfully.
-) else (
-  echo Step 0: SKIPPED
+for /f "usebackq tokens=1,* delims==" %%a in ("%CONFIG_FILE%") do set "%%a=%%b"
+
+REM Verify required variables are set
+if "%CODE_DIR%"=="" (
+  echo ERROR: CODE_DIR not found in config.ini
+  exit /b 1
+)
+if "%RSCRIPT_PATH%"=="" (
+  echo ERROR: RSCRIPT_PATH not found in config.ini
+  exit /b 1
 )
 
 
