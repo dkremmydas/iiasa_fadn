@@ -71,7 +71,7 @@ CONFIG = list(
 
   #The bivariate threshold for the cook's distance 
   # how many times the mean of the cook's distance to consider as outlier
-  bivariate_cooks_threshold = 3,
+  bivariate_cooks_threshold = 4,
 
   #The IQR thresholds
   iqr_coeff = list(
@@ -489,20 +489,13 @@ for(cr in names(CONFIG$iqr_coeff)[names(CONFIG$iqr_coeff)!="default"]) {
 
 YIELD_IQR[Y.lower<0,Y.lower:=0]
 
-EXCEL.list[["YIELD_IQR"]] = YIELD_IQR
-
-
-kable_print(
-  YIELD_IQR[,as.list(quantile(Y.lower)),by=CROP],
-  caption = "Distribution of 'lower.accepted' YIELD per CROP",
-  digits.cur = 1
-)
-
-
-kable_print(
-  YIELD_IQR[,as.list(quantile(Y.upper)),by=CROP],
-  caption = "Distribution of 'upper.accepted' YIELD per CROP",
-  digits.cur = 1
+EXCEL.list[["YIELD_IQR"]] = list(
+  
+  "Distribution of 'lower.accepted' YIELD per CROP" =  YIELD_IQR[,as.list(quantile(Y.lower)),by=CROP],
+  
+  "Distribution of 'upper.accepted' YIELD per CROP" = YIELD_IQR[,as.list(quantile(Y.upper)),by=CROP],
+  
+  "Raw IQR data" = YIELD_IQR
 )
 
 
@@ -659,7 +652,16 @@ for(cr in names(CONFIG$iqr_coeff)[names(CONFIG$iqr_coeff)!="default"]) {
 
 PRICE_IQR[P.lower<0,P.lower:=0]
 
-EXCEL.list[["PRICE_IQR"]] = PRICE_IQR
+
+EXCEL.list[["PRICE_IQR"]] = list(
+  
+  "Distribution of 'lower.accepted' PRICE per CROP" =  PRICE_IQR[,as.list(quantile(P.lower)),by=CROP],
+  
+  "Distribution of 'upper.accepted' PRICE per CROP" = PRICE_IQR[,as.list(quantile(P.upper)),by=CROP],
+  
+  "Raw IQR data" = PRICE_IQR
+)
+
 
 
 
@@ -681,7 +683,8 @@ PRICE_OUTLIERS[is.na(OUTLIER),OUTLIER:="No"]
 
 
 EXCEL.list[["PRICE_OUTLIERS"]] = list(
-  "Frequency per type of PRICE-outlier and per CROP" =  dcast( PRICE_OUTLIERS[,.N,by=.(CROP,OUTLIER)], CROP~OUTLIER  )
+  "Frequency per type of PRICE-outlier and per CROP" =  
+    dcast( PRICE_OUTLIERS[,.N,by=.(CROP,OUTLIER)], CROP~OUTLIER,value.var = "N"  )
 )
 
 
