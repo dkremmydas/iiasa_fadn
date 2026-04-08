@@ -37,7 +37,7 @@ if (!is.null(CONFIG$cran_repo)) {
 #Step 1, Install required R packages
 message("Installing required R packages...")
 
-packages <- c('data.table', 'ggplot2', 'openxlsx', 'bit64', 'rlist', 'knitr')
+packages <- c('data.table', 'ggplot2', 'openxlsx', 'bit64', 'rlist', 'knitr','car')
 
 for (pkg in packages) {
   if (!requireNamespace(pkg, quietly = TRUE)) {

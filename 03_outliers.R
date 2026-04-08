@@ -64,6 +64,14 @@ CONFIG = list(
 
   #Where to save a report file of this step
   report_file="_report.xlsx",
+  
+  #The bivariate SD threshold of the residuals 
+  # how many times the sd of the residuals to consider a farm as outlier
+  bivariate_sd_max = 3,
+
+  #The bivariate threshold for the cook's distance 
+  # how many times the mean of the cook's distance to consider as outlier
+  bivariate_cooks_threshold = 3,
 
   #The IQR thresholds
   iqr_coeff = list(
@@ -204,13 +212,21 @@ TABLE_H = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS"
 
 
 
-
-
 #Regression bivariate method costs and output value ----
 #'------------------------------------------------------------------------------
 #' We regress the output value (from table I) to the costs (from Table H)
 #' We check per farm type and NUTS0
-#' We remove farms that are outliers
+#' We check with two different approaches:
+#'  1. farms residuals  more than a threshold related to some sd of the residuals (CONFIG$bivariate_sd_max)
+#'  2. farms with cooks distance more than 4/n (n=number of observations in the regression)
+#' 
+#' We will assume a farm is outlier if it is outlier with at least one of the two approaches. 
+
+EXCEL.list[["BIVARIATE_OUTLIERS"]] = list()
+
+
+## [BIVARIATE_DATA] ----
+#'------------------------------------------------------------------------------
 
 tmp1 <- merge(
   TABLE_I[, .(TO = sum(TO)), by = .(ID, YEAR)],
@@ -239,23 +255,163 @@ tmp1 <- merge(
   by = c("ID", "YEAR")
 )
 
-tmp1 <- merge(
+BIVARIATE_DATA <- merge(
   tmp1,
   TABLE_AB[, .(ID, YEAR, TF8, TF14, NUTS0, ORGANIC)],
   by = c("ID", "YEAR")
 )
 
-#regress TO to TC by YEAR, TF14 and NUTS0
-tmp1[, c("residuals", "outlier") := {
-  if(.N < 5) {
-    list(NA_real_, FALSE)
+
+
+
+## [BIVARIATE_MODELS] ----
+#'------------------------------------------------------------------------------
+
+library(car)
+
+BIVARIATE_MODELS <- BIVARIATE_DATA[, {
+  if (.N < 5) {
+    list(
+      intercept = NA_real_,
+      slope = NA_real_,
+      r_squared = NA_real_,
+      adj_r_squared = NA_real_,
+      sigma = NA_real_,
+      p_value = NA_real_,
+      n_obs = .N,
+      mean_cooks_d = NA_real_,
+      max_cooks_d = NA_real_,
+      cooks_d_threshold = NA_real_,
+      n_cooks_outlier = NA_integer_
+    )
+  } else {
+    model <- lm(TO ~ TC)
+    summary_model <- summary(model)
+    cooks_d <- cooks.distance(model)
+    cooks_d_threshold <- 4 / .N
+    
+    list(
+      intercept = coef(model)[1],
+      slope = coef(model)[2],
+      r_squared = summary_model$r.squared,
+      adj_r_squared = summary_model$adj.r.squared,
+      sigma = summary_model$sigma,
+      p_value = summary_model$coefficients[2, 4],
+      n_obs = .N,
+      mean_cooks_d = mean(cooks_d, na.rm = TRUE),
+      max_cooks_d = max(cooks_d, na.rm = TRUE),
+      cooks_d_threshold = cooks_d_threshold,
+      n_cooks_outlier = sum(cooks_d > cooks_d_threshold, na.rm = TRUE)
+    )
+  }
+}, by = .(YEAR, TF8, NUTS0, ORGANIC)]
+
+EXCEL.list[["BIVARIATE_OUTLIERS"]] [["The linear regression models"]] = BIVARIATE_MODELS
+
+## [BIVARIATE_RESULTS] ----
+#'------------------------------------------------------------------------------
+
+# regress TO to TC by YEAR, TF8, NUTS0 and ORGANIC
+tmp1 = copy(BIVARIATE_DATA)
+tmp1[, c(
+  "residuals",
+  "residual_sd",
+  "outlier_resid",
+  "cooks_d",
+  "cooks_d_threshold",
+  "outlier_cooks"
+) := {
+  if (.N < 5) {
+    list(
+      NA_real_,
+      NA_real_,
+      FALSE,
+      NA_real_,
+      NA_real_,
+      FALSE
+    )
   } else {
     model <- lm(TO ~ TC)
     res <- resid(model)
     sd_res <- sd(res, na.rm = TRUE)
-    list(res, abs(res) > 2*sd_res)
+    cooks_d <- cooks.distance(model)
+    cooks_d_threshold <- CONFIG$bivariate_cooks_threshold*mean(cooks_d,na.rm=T)
+    
+    list(
+      res,
+      sd_res,
+      abs(res) > (CONFIG$bivariate_sd_max * sd_res),
+      cooks_d,
+      cooks_d_threshold,
+      cooks_d > cooks_d_threshold
+    )
   }
-}, by = .(YEAR, TF14, NUTS0, ORGANIC)]
+}, by = .(YEAR, TF8, NUTS0, ORGANIC)]
+
+BIVARIATE_RESULTS <- copy(tmp1)
+
+
+EXCEL.list[["BIVARIATE_OUTLIERS"]] [["Statistic per approach"]] = BIVARIATE_RESULTS[, .(
+  n_obs = .N,
+  n_outlier_resid = sum(outlier_resid, na.rm = TRUE),
+  perc_outlier_resid = sum(outlier_resid, na.rm = TRUE) / .N,
+  n_outlier_cooks = sum(outlier_cooks, na.rm = TRUE),
+  perc_outlier_cooks = sum(outlier_cooks, na.rm = TRUE) / .N,
+  n_outlier_either = sum(outlier_resid | outlier_cooks, na.rm = TRUE),
+  perc_outlier_either = sum(outlier_resid | outlier_cooks, na.rm = TRUE) / .N
+)]
+
+EXCEL.list[["BIVARIATE_OUTLIERS"]] [["Statistic per approach per TF8"]] = BIVARIATE_RESULTS[, .(
+  n_obs = .N,
+  n_outlier_resid = sum(outlier_resid, na.rm = TRUE),
+  perc_outlier_resid = sum(outlier_resid, na.rm = TRUE) / .N,
+  n_outlier_cooks = sum(outlier_cooks, na.rm = TRUE),
+  perc_outlier_cooks = sum(outlier_cooks, na.rm = TRUE) / .N,
+  n_outlier_either = sum(outlier_resid | outlier_cooks, na.rm = TRUE),
+  perc_outlier_either = sum(outlier_resid | outlier_cooks, na.rm = TRUE) / .N
+), by = TF8]
+
+EXCEL.list[["BIVARIATE_OUTLIERS"]] [["Statistic per approach per NUTS0"]] = BIVARIATE_RESULTS[, .(
+  n_obs = .N,
+  n_outlier_resid = sum(outlier_resid, na.rm = TRUE),
+  perc_outlier_resid = sum(outlier_resid, na.rm = TRUE) / .N,
+  n_outlier_cooks = sum(outlier_cooks, na.rm = TRUE),
+  perc_outlier_cooks = sum(outlier_cooks, na.rm = TRUE) / .N,
+  n_outlier_either = sum(outlier_resid | outlier_cooks, na.rm = TRUE),
+  perc_outlier_either = sum(outlier_resid | outlier_cooks, na.rm = TRUE) / .N
+), by = NUTS0]
+
+
+#' Code to visualize the cook's distance
+# windows()
+# plot(
+#   cooks.distance(
+#     lm(TO ~ TC, data = BIVARIATE_DATA[YEAR == 2020 & TF8 == 1 & NUTS0 == "BE" & ORGANIC == 1])
+#   )
+# )
+
+
+## [BIVARIATE_ACCEPTED_FARMS] ----
+#'------------------------------------------------------------------------------
+#' The farms accepted under the residual-based rule only
+
+BIVARIATE_ACCEPTED_FARMS <- BIVARIATE_RESULTS[
+  outlier_resid == FALSE | outlier_cooks == FALSE,
+  .(ID, YEAR)
+]
+
+
+
+## [TABLE_I_no_outlier] ----
+#'------------------------------------------------------------------------------
+#' The TABLE_I after removing the outliers detected with the bivariate method 
+
+TABLE_I_no_outlier <- merge(
+  TABLE_I,
+  BIVARIATE_ACCEPTED_FARMS,
+  by = c("ID", "YEAR")
+)
+
 
 
 
@@ -293,7 +449,7 @@ CROPS_YIELD.c = c("CWHTC", "CWHTD", "CRYE", "CBRL", "COAT", "CMZ",
 #'------------------------------------------------------------------------------
 #'Keep yields of selected crops and also remove NA yield data
 
-YIELD_DATA = TABLE_I[!is.na(YIELD) & CROP%in%CROPS_YIELD.c]
+YIELD_DATA = TABLE_I_no_outlier[!is.na(YIELD) & CROP%in%CROPS_YIELD.c]
 
 
 
@@ -460,7 +616,7 @@ CROPS_PRICE.c = c("CWHTC", "CWHTD", "CRYE", "CBRL", "COAT", "CMZ",
 #'------------------------------------------------------------------------------
 #'Keep yields of selected crops and also remove NA yield data.
 
-PRICE_DATA = TABLE_I[!is.na(PRICE) & CROP%in%CROPS_PRICE.c]
+PRICE_DATA = TABLE_I_no_outlier[!is.na(PRICE) & CROP%in%CROPS_PRICE.c]
 
 
 kable_print(
@@ -589,16 +745,16 @@ EXCEL.list[["Price_statistics"]][["Quantiles of PRICE, per NUTS0 and per crop, b
 
 ### [SAVE_YIELD] Save Yields ----
 #'------------------------------------------------------------------------------
-#'We replace the columns of PRQ, YIELD of observations of TABLE_I, with the ones we corrected.
+#'We replace the columns of PRQ, YIELD of observations of TABLE_I_no_outlier, with the ones we corrected.
 
 
-#remove from TABLE_I, the observations that we corrected in YIELD_CORRECTED
+#remove from TABLE_I_no_outlier, the observations that we corrected in YIELD_CORRECTED
 
 #get corrections
 tmp.obs.corr.in.yield = YIELD_CORRECTED[!OUTLIER=="No"]
 
 #get records affected from yield correction
-tmp1 = TABLE_I[paste0(ID,"_",CROP,"_",YEAR)%in%tmp.obs.corr.in.yield[,paste0(ID,"_",CROP,"_",YEAR)]]
+tmp1 = TABLE_I_no_outlier[paste0(ID,"_",CROP,"_",YEAR)%in%tmp.obs.corr.in.yield[,paste0(ID,"_",CROP,"_",YEAR)]]
 
 #remove the PRQ,YIELD coluns
 tmp1[,c("PRQ", "YIELD") := NULL]
@@ -612,14 +768,14 @@ tmp2=merge(tmp1,
 
 #Add records  affected from Yield correction back to the initial table
 SAVE_YIELD=rbindlist(use.names = T,list(
-  TABLE_I[!paste0(ID,"_",CROP,"_",YEAR)%in%tmp.obs.corr.in.yield[,paste0(ID,"_",CROP,"_",YEAR)]],
+  TABLE_I_no_outlier[!paste0(ID,"_",CROP,"_",YEAR)%in%tmp.obs.corr.in.yield[,paste0(ID,"_",CROP,"_",YEAR)]],
   tmp2))
 
 
 #check nothing is missing
-print(paste0("Number of records in TABLE_I but not int SAVE_YIELD (should be 0): ",
+print(paste0("Number of records in TABLE_I_no_outlier but not int SAVE_YIELD (should be 0): ",
              nrow(
-               TABLE_I[!paste0(ID,"_",CROP,"_",YEAR)%in%SAVE_YIELD[,paste0(ID,"_",CROP,"_",YEAR)]]
+               TABLE_I_no_outlier[!paste0(ID,"_",CROP,"_",YEAR)%in%SAVE_YIELD[,paste0(ID,"_",CROP,"_",YEAR)]]
              ))
       )
 
@@ -663,7 +819,7 @@ SAVE_PRICE=rbindlist(use.names = T,list(
 
 ### [TABLE_I.new] Table I
 #'------------------------------------------------------------------------------
-#'We have to remove the records in LOAD_WITH_NUTS from LOAD and append with the updated value
+#'We have to remove the records in TABLE_I_no_outlier from LOAD and append with the updated value
 
 tmp1=TABLE_I[!paste(ID,YEAR,CROP,sep="_")%in%SAVE_PRICE[,paste(ID,YEAR,CROP,sep="_")]]
 
@@ -688,7 +844,7 @@ TABLE_I.new=rbindlist(use.names = T,list(
 
 tmp1 = merge(
   TABLE_I.new,
-  TABLE_I[ SV>0 & PRQ>0 & SQ>.001,
+  TABLE_I_no_outlier[ SV>0 & PRQ>0 & SQ>.001,
         c( YIELD=as.list(quantile(PRQ/A,.5)), PRICE=as.list(quantile(SV/SQ,.5))),
         by=CROP
   ],
@@ -726,7 +882,7 @@ kable_print(
 
 #Number of records in total
 print( paste0(
-  "rows in TABLE_I: ",nrow(TABLE_I),
+  "rows in TABLE_I_no_outlier: ",nrow(TABLE_I_no_outlier),
   ", rows in SAVE_PRICE: ",nrow(SAVE_PRICE),
   ", rows in SAVE_YIELD: ",nrow(SAVE_YIELD),
   ", rows in TABLE_I.new: ",nrow(TABLE_I.new)
@@ -756,112 +912,90 @@ print(paste0("Number of duplicate records (ID+YEAR+CROP) in SAVE_PRICE (should b
 
 
 
-saveRDS(TABLE_I,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_I.RDS"))
+saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_I.RDS"))
 
 
 
-#Since we do not do any correction, we just copy the other tables
+#We alsoload the tables and keep only the farms that are not outliers according to the bivariate method
+
+
 
 #table A+B
-print(paste0(
-  "Copying table A+B ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_AB.RDS"),
-    overwrite = T
-  )
-))
+message("Copying table A+B ... ")
+saveRDS(
+  merge(
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS")),
+    BIVARIATE_ACCEPTED_FARMS,
+    by=c("ID","YEAR")
+  ),
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_AB.RDS")
+)
+
 
 #table C
-print(paste0(
-  "Copying table C ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_C.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_C.RDS"),
-    overwrite = T
-  )
-))
+message("Copying table C ... ")
+saveRDS(
+  merge(
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_C.RDS")),
+    BIVARIATE_ACCEPTED_FARMS,
+    by=c("ID","YEAR")
+  ),    
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_C.RDS")
+)
+
 
 #table D
-print(paste0(
-  "Copying table D ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_D.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_D.RDS"),
-    overwrite = T
-  )
-))
+message("Copying table D ... ")
+saveRDS(
+  merge(
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_D.RDS")),
+    BIVARIATE_ACCEPTED_FARMS,
+    by=c("ID","YEAR")
+  ),    
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_D.RDS")
+)
 
-#table E
-print(paste0(
-  "Copying table E ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_E.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_E.RDS"),
-    overwrite = T
-  )
-))
+
+
 
 #table SE
-print(paste0(
-  "Copying table SE ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_SE.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_SE.RDS"),
-    overwrite = T
-  )
-))
+message("Copying table SE ... ")
+saveRDS(
+  merge(
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_SE.RDS")),
+    BIVARIATE_ACCEPTED_FARMS,
+    by=c("ID","YEAR")
+  ),    
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_SE.RDS")
+)
+
 
 
 #table H
-print(paste0(
-  "Copying table H ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_H.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_H.RDS"),
-    overwrite = T
-  )
-))
+message("Copying table H ... ")
+saveRDS(
+  merge(
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_H.RDS")),
+    BIVARIATE_ACCEPTED_FARMS,
+    by=c("ID","YEAR")
+  ),    
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_H.RDS")
+)
 
-#table K
-print(paste0(
-  "Copying table K ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_K.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_K.RDS"),
-    overwrite = T
-  )
-))
 
-#table J
-print(paste0(
-  "Copying table J ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_J.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_J.RDS"),
-    overwrite = T
-  )
-))
-
-#table L
-print(paste0(
-  "Copying table L ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_L.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_L.RDS"),
-    overwrite = T
-  )
-))
 
 #table M
-print(paste0(
-  "Copying table M ... ",
-  file.copy(
-    file.path(CONFIG$database_dir,CONFIG$load_folder,"table_M.RDS"),
-    file.path(CONFIG$database_dir,CONFIG$save_folder,"table_M.RDS"),
-    overwrite = T
-  )
-))
+message("Copying table M ... ")
+saveRDS(
+  merge(
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_M.RDS")),
+    BIVARIATE_ACCEPTED_FARMS,
+    by=c("ID","YEAR")
+  ),    
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_M.RDS")
+)
+
+
 
 
 
