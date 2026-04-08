@@ -47,12 +47,12 @@ if not exist "%DATABASE_DIR%" (
 REM Write config.ini
 echo Writing configuration to %DATABASE_DIR%\config.ini
 (
-  echo CODE_DIR=%CODE_DIR%
-  echo DATABASE_DIR=%DATABASE_DIR%
-  echo EXTERNAL_DATA_DIR=%EXTERNAL_DATA_DIR%
-  echo FADN_RAW_CSV_DIR=%FADN_RAW_CSV_DIR%
-  echo RSCRIPT_PATH=%RSCRIPT_PATH%
-  echo CRAN_REPO=https://cloud.r-project.org
+  echo code_dir=%CODE_DIR%
+  echo database_dir=%DATABASE_DIR%
+  echo external_data_dir=%EXTERNAL_DATA_DIR%
+  echo fadn_raw_csv_dir=%FADN_RAW_CSV_DIR%
+  echo rscript_path=%RSCRIPT_PATH%
+  echo cran_repo=https://cloud.r-project.org
 ) > "%DATABASE_DIR%\config.ini"
 
 

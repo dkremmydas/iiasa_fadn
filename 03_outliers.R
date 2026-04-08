@@ -60,10 +60,7 @@ CONFIG = list(
   save_folder =  "03_outliers",
 
   #Where the external data is
-  external_data="E:/iiasa_fadn/external_data",
-
-  #Where the fadn raw csv files are
-  fadn_metadata="E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R",
+  external_data_dir="E:/iiasa_fadn/external_data",
 
   #Where to save a report file of this step
   report_file="_report.xlsx",
@@ -132,6 +129,27 @@ CONFIG = list(
 
 )
 
+#Precedence of configuration:
+# 1. Command-line arguments (e.g. database_dir="your_database_dir")
+# 2. config.ini (if exists)
+# 3. Defaults in CONFIG list (as defined above)
+
+#Parse config.ini and update CONFIG
+config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
+if (file.exists(config_ini_path)) {
+  # Read the config file and update CONFIG
+  message("Loading configuration from ", config_ini_path)
+  config_lines <- readLines(config_ini_path)
+  for (line in config_lines) {
+    if (grepl("=", line)) {
+      key_value <- strsplit(line, "=")[[1]]
+      key <- trimws(key_value[1])
+      value <- trimws(key_value[2])
+      CONFIG[[key]] <- value
+    }
+  }
+} 
+
 # Parse command-line arguments and update CONFIG
 ## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
 args <- commandArgs(trailingOnly = TRUE)
@@ -179,6 +197,12 @@ TABLE_I =  merge(
   by=c("ID","YEAR")
 )
 
+## [TABLE_H] ----
+#'------------------------------------------------------------------------------
+
+TABLE_H = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS"))
+
+
 
 
 
@@ -188,10 +212,50 @@ TABLE_I =  merge(
 #' We check per farm type and NUTS0
 #' We remove farms that are outliers
 
+tmp1 <- merge(
+  TABLE_I[, .(TO = sum(TO)), by = .(ID, YEAR)],
+  TABLE_H[, .(ID, YEAR, TC = ILVOTH_V +
+    IVET_V +
+    IPLTRFEDFPR_V +
+    IPIGFEDFPR_V +
+    ILVFEDFPR_V +
+    IPLTRFEDPUR_V +
+    IPIGFEDPUR_V +
+    IGRFEDCRSPUR_V +
+    IGRFEDCNCTRPUR_V +
+    ICRPOTH_V +
+    IPROT_V +
+    IMAN_V +
+    IFERT_V +
+    ISEDPUR_V +
+    ICAR_V +
+    IFULS_V +
+    IUPKP_V +
+    ICNTR_V +
+    IWGSS_V +
+    IWATR_V +
+    IHFULS_V +
+    IELE_V)],
+  by = c("ID", "YEAR")
+)
 
+tmp1 <- merge(
+  tmp1,
+  TABLE_AB[, .(ID, YEAR, TF8, TF14, NUTS0, ORGANIC)],
+  by = c("ID", "YEAR")
+)
 
-
-
+#regress TO to TC by YEAR, TF14 and NUTS0
+tmp1[, c("residuals", "outlier") := {
+  if(.N < 5) {
+    list(NA_real_, FALSE)
+  } else {
+    model <- lm(TO ~ TC)
+    res <- resid(model)
+    sd_res <- sd(res, na.rm = TRUE)
+    list(res, abs(res) > 2*sd_res)
+  }
+}, by = .(YEAR, TF14, NUTS0, ORGANIC)]
 
 
 

@@ -50,10 +50,10 @@ CONFIG = list(
   save_folder =  "01_fadn_rds",
 
   #Where the external data is
-  external_data="E:/iiasa_fadn/external_data",
+  external_data_dir="E:/iiasa_fadn/external_data",
 
   #Where the fadn raw csv files are
-  fadn_raw_csv="U:/SCIENTIFIC/FARM @ U/fadn",
+  fadn_raw_csv_dir="U:/SCIENTIFIC/FARM @ U/fadn",
 
   #The regular expression pattern to determine the files to load
   fadn_import_regex="^[A-Z]{3}(201[4-9]|2020)\\.csv$",
@@ -61,6 +61,27 @@ CONFIG = list(
   #Where to save a report file of this step
   report_file="_report.xlsx"
 )
+
+#Precedence of configuration:
+# 1. Command-line arguments (e.g. database_dir="your_database_dir")
+# 2. config.ini (if exists)
+# 3. Defaults in CONFIG list (as defined above)
+
+#Parse config.ini and update CONFIG
+config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
+if (file.exists(config_ini_path)) {
+  # Read the config file and update CONFIG
+  message("Loading configuration from ", config_ini_path)
+  config_lines <- readLines(config_ini_path)
+  for (line in config_lines) {
+    if (grepl("=", line)) {
+      key_value <- strsplit(line, "=")[[1]]
+      key <- trimws(key_value[1])
+      value <- trimws(key_value[2])
+      CONFIG[[key]] <- value
+    }
+  }
+} 
 
 # Parse command-line arguments and update CONFIG
 ## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
