@@ -102,11 +102,6 @@ print(CONFIG)
 
 
 
-
-
-
-
-
 ## Create directories ----
 #'------------------------------------------------------------------------------
 
@@ -191,7 +186,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
 
@@ -249,7 +244,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
 
@@ -304,7 +299,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
 
@@ -359,7 +354,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
 
@@ -419,7 +414,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp2 = melt(
       tmp2,
       id.vars = c("ID","SOURCE_FILE", "YEAR"),
@@ -1042,7 +1037,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp2 = melt(
       tmp2,
       id.vars = c("ID","SOURCE_FILE", "YEAR"),
@@ -1099,7 +1094,7 @@ for (i in seq_along(RDS_FILES)) {
   } else {
     tmp2 <- tmp2[, ..tmp5]
     tmp2[, SOURCE_FILE := factor(basename(RDS_FILES[i]))]
-    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4})\\.rds$", "\\1", SOURCE_FILE)) ]
+    tmp2[,YEAR:= as.integer(sub(".*([0-9]{4}).*rds$", "\\1", SOURCE_FILE)) ]
     tmp1[[i]] <- tmp2
   }
 
