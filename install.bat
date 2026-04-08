@@ -18,18 +18,27 @@ set "DEFAULT_FADN_RAW_CSV_DIR=U:\SCIENTIFIC\FARM @ U\fadn"
 set "DEFAULT_RSCRIPT_PATH=C:\Program Files\R\R-4.5.2\bin\Rscript.exe"
 
 REM Prompt for paths
+set "CODE_DIR="
 set /p "CODE_DIR=Enter Code Directory (default: %DEFAULT_CODE_DIR%): "
 if "%CODE_DIR%"=="" set "CODE_DIR=%DEFAULT_CODE_DIR%"
 
+set "DATABASE_DIR="
 set /p "DATABASE_DIR=Enter Database Directory (default: %DEFAULT_DATABASE_DIR%): "
 if "%DATABASE_DIR%"=="" set "DATABASE_DIR=%DEFAULT_DATABASE_DIR%"
 
+set "EXTERNAL_DATA_DIR="
 set /p "EXTERNAL_DATA_DIR=Enter External Data Directory (default: %DEFAULT_EXTERNAL_DATA_DIR%): "
 if "%EXTERNAL_DATA_DIR%"=="" set "EXTERNAL_DATA_DIR=%DEFAULT_EXTERNAL_DATA_DIR%"
 
+set "FADN_RAW_CSV_DIR="
 set /p "FADN_RAW_CSV_DIR=Enter FADN Raw CSV Directory (default: %DEFAULT_FADN_RAW_CSV_DIR%): "
 if "%FADN_RAW_CSV_DIR%"=="" set "FADN_RAW_CSV_DIR=%DEFAULT_FADN_RAW_CSV_DIR%"
 
+set "FADN_IMPORT_REGEX="
+set /p "FADN_IMPORT_REGEX=Enter FADN Import Regex (default: ^[A-Z]{3}(201[4-9]|2020).*csv$): "
+if "%FADN_IMPORT_REGEX%"=="" set "FADN_IMPORT_REGEX=^[A-Z]{3}(201[4-9]|2020).*csv$"
+
+set "RSCRIPT_PATH="
 set /p "RSCRIPT_PATH=Enter Rscript Path (default: %DEFAULT_RSCRIPT_PATH%): "
 if "%RSCRIPT_PATH%"=="" set "RSCRIPT_PATH=%DEFAULT_RSCRIPT_PATH%"
 
@@ -46,14 +55,19 @@ if not exist "%DATABASE_DIR%" (
 
 REM Write config.ini
 echo Writing configuration to %DATABASE_DIR%\config.ini
-(
-  echo code_dir=%CODE_DIR%
-  echo database_dir=%DATABASE_DIR%
-  echo external_data_dir=%EXTERNAL_DATA_DIR%
-  echo fadn_raw_csv_dir=%FADN_RAW_CSV_DIR%
-  echo rscript_path=%RSCRIPT_PATH%
-  echo cran_repo=https://cloud.r-project.org
-) > "%DATABASE_DIR%\config.ini"
+
+powershell -NoProfile -Command "Write-Output $env:FADN_IMPORT_REGEX"
+
+powershell -NoProfile -Command ^
+  "$lines = @(" ^
+  "  'code_dir=%CODE_DIR%'," ^
+  "  'external_data_dir=%EXTERNAL_DATA_DIR%'," ^
+  "  'fadn_raw_csv_dir=%FADN_RAW_CSV_DIR%'," ^
+  "  ('fadn_import_regex=' + $env:FADN_IMPORT_REGEX)," ^
+  "  'rscript_path=%RSCRIPT_PATH%'," ^
+  "  'cran_repo=https://cloud.r-project.org'" ^
+  ");" ^
+  "Set-Content -LiteralPath '%DATABASE_DIR%\config.ini' -Value $lines"
 
 
 if not exist "%DATABASE_DIR%\config.ini" (

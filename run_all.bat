@@ -10,13 +10,10 @@ REM ============================================================================
 
 REM What steps to run (1, 2, 3)
 REM For example, to run only steps 1 and 3, set RUN_STEPS=1 3
-set "RUN_STEPS=1 2 3"
+set "RUN_STEPS=1 2"
 
 REM Default database directory for bootstrapping
 set "DATABASE_DIR=E:\iiasa_fadn\database"
-
-REM Other configuration
-set "FADN_IMPORT_REGEX=^[A-Z]{3}(201[4-9]|2020)\\.csv$"
 
 
 REM Load configuration from config.ini
@@ -49,7 +46,7 @@ if !errorlevel! equ 0 (
     database_dir="%DATABASE_DIR%" ^
     save_folder="01_fadn_rds" ^
     raw_csv_dir="%FADN_RAW_CSV_DIR%" ^
-    import_regex="%FADN_IMPORT_REGEX%"
+    fadn_import_regex="%FADN_IMPORT_REGEX%"
   
   if !errorlevel! neq 0 (
     echo ERROR: Step 1 -- 01_import_fadn_data.R failed with exit code !errorlevel!
