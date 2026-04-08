@@ -20,7 +20,7 @@ if (length(args) > 0) {
 }
 
 
-print(CONFIG);
+print(CONFIG)
 
 # Set CRAN repository
 if (!is.null(CONFIG$cran_repo)) {

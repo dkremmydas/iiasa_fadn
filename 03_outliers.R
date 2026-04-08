@@ -164,7 +164,7 @@ if (length(args) > 0) {
 }
 
 
-print(CONFIG);
+print(CONFIG)
 
 
 ## Create directories ----
