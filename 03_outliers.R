@@ -131,7 +131,9 @@ CONFIG = list(
     feed=c("CGRSTMP", "CFODMZ", "CLEG", "CFODOTH", "CARALNDSED", "CARAOTH"),
     permanent=c("CAPL", "CPEAR", "CPEACH", "CFRUTTMP", "CFRUTTRPL", "CBERRY", "CNUT", "CORANG", "CCITRSML", "CLMON", "CCITROTH"),
     `olives and grapes`=c("COLV", "COLVFR", "COLVOIL", "CWINE", "CGRPTAB", "CRAISIN", "CGRPWIN"),
-    `other permanent`=c("CNURS", "CCRPPERMOTH", "CPERMUG")
+    `other permanent`=c("CNURS", "CCRPPERMOTH", "CPERMUG"),
+    grassland=c("CGRSXRG","CRG","CGRSNOUSESUB"  ),
+    fallow=c("CFLND")
   )
 
 
@@ -820,15 +822,15 @@ SAVE_PRICE=rbindlist(use.names = T,list(
 
 
 
-### [TABLE_I.new] Table I
+### [TABLE_I.new] Table I ----
 #'------------------------------------------------------------------------------
 #'We have to remove the records in TABLE_I_no_outlier from LOAD and append with the updated value
 
 tmp1=TABLE_I[!paste(ID,YEAR,CROP,sep="_")%in%SAVE_PRICE[,paste(ID,YEAR,CROP,sep="_")]]
 
 TABLE_I.new=rbindlist(use.names = T,list(
-  tmp1[,.(NUTS0,ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)],
-  SAVE_PRICE[,.(NUTS0,ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)]
+  tmp1[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)],
+  SAVE_PRICE[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)]
 ))
 
 
