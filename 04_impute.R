@@ -1,19 +1,36 @@
-#.....................................................................................................................
+#'------------------------------------------------------------------------------
 #'
+#' The purpose of this file is to impute missing and unreliable data in TABLE_I,
+#' using both FADN information and external CAPRI data as complementary sources.
 #'
-#' The purpose of this file is to impute missing data.
+#' In particular, the script replaces missing or outlier-flagged yields and prices,
+#' reconstructs derived variables such as production quantities and values, and
+#' ensures consistency between yields, prices, and reported total output (TO).
 #'
-#'The purpose of this file is to impute data that is NA (not available). We impute:
+#' Grassland crops are treated separately due to the high proportion of missing
+#' and unreliable observations in FADN. For these, CAPRI data are used directly
+#' (with additional transformations) as the primary source of information.
 #'
-#'  - Grassland yields. We use CAPRI data for this
-#'  - Yields and prices of non-grassland crop that is NA. That includes any yields and prices that were detected as outliers in the previous step (03 detect outliers) 
-#'  - Farm use Quantity
-#'  - Production of straw (and yield)
+#' For non-grassland crops, imputations follow a hierarchical approach based on
+#' medians computed at different geographical levels (NUTS2, NUTS1, NUTS0),
+#' neighbouring countries, and EU aggregates, depending on data availability.
 #'
+#' For flowers, nurseries, and selected permanent crops, CAPRI prices are used
+#' and yields are derived from observed total output values.
 #'
+#' Additional balancing adjustments are applied to ensure that A * YIELD * PRICE
+#' is consistent with reported total output, followed by targeted manual
+#' corrections where implausible values remain.
+#'
+#' The main assumptions are that regional medians provide robust estimates for
+#' missing values, CAPRI data are a reliable external benchmark where FADN is
+#' weak, and that imputed price–yield combinations should remain compatible
+#' with observed production values.
+#' 
 #' Author: Dimitrios Kremmydas
 #' Created: 11/April/2026
-#.....................................................................................................................
+#'
+#'------------------------------------------------------------------------------
 
 
 
@@ -1217,7 +1234,7 @@ knitr::kable(
 #' CFRUTTMP_A		I_A_40114_AA	Other fruit of temperate zones Area 
 #' 
 #' For some reason, there are no prices and yields of these
-·
+#'
 #'If CAPRI does not have data for prices we assign the median over all EU
 #'
 #'The price we take it from CAPRI
@@ -1448,16 +1465,18 @@ I_MANUAL[is.na(PRICE),":="(YIELD=0,PRICE=0)]
 
 
 #Check if the original TO equals to the yield and price we have estimated
-kable_print(
-  caption = "Total output from TO and from A*YIELD*PRICE (mil eur)",
-  dcast(
-    rbindlist(use.names=T,list(
-      I_MANUAL[,.(variable="fadn_TO",value=sum(0.000001*TO,na.rm=T)),by=CROP],
-      I_MANUAL[,.(variable="AxYIELDxPRICE",value=sum(0.000001*A*YIELD*PRICE)),by=CROP]
-    )),
-    CROP~variable
-  )
+EXCEL.list[["CHECK_PY_ESTIMATIONS"]] = list(
+  "Total output from TO (original) and from A*YIELD*PRICE (estimations); in mil eur" = 
+    dcast(
+      rbindlist(use.names=T,list(
+        I_MANUAL[,.(variable="fadn_TO",value=sum(0.000001*TO,na.rm=T)),by=CROP],
+        I_MANUAL[,.(variable="AxYIELDxPRICE",value=sum(0.000001*A*YIELD*PRICE)),by=CROP]
+      )),
+      CROP~variable
+    )
 )
+
+
 
 
 
@@ -1482,85 +1501,54 @@ TABLE_I.new=I_MANUAL[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,P
 saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_I.RDS"))
 
 
-
-#We alsoload the tables and keep only the farms that are not outliers according to the bivariate method
-
-
-
 #table A+B
 message("Copying table A+B ... ")
-saveRDS(
-  merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS")),
-    BIVARIATE_ACCEPTED_FARMS,
-    by=c("ID","YEAR")
-  ),
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_AB.RDS")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_A.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_A.RDS")
 )
 
 
 #table C
 message("Copying table C ... ")
-saveRDS(
-  merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_C.RDS")),
-    BIVARIATE_ACCEPTED_FARMS,
-    by=c("ID","YEAR")
-  ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_C.RDS")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_C.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_C.RDS")
 )
 
 
 #table D
 message("Copying table D ... ")
-saveRDS(
-  merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_D.RDS")),
-    BIVARIATE_ACCEPTED_FARMS,
-    by=c("ID","YEAR")
-  ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_D.RDS")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_D.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_D.RDS")
 )
-
 
 
 
 #table SE
 message("Copying table SE ... ")
-saveRDS(
-  merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_SE.RDS")),
-    BIVARIATE_ACCEPTED_FARMS,
-    by=c("ID","YEAR")
-  ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_SE.RDS")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_SE.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_SE.RDS")
 )
-
 
 
 #table H
 message("Copying table H ... ")
-saveRDS(
-  merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_H.RDS")),
-    BIVARIATE_ACCEPTED_FARMS,
-    by=c("ID","YEAR")
-  ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_H.RDS")
-)
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_H.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_H.RDS")
+) 
 
 
 
 #table M
 message("Copying table M ... ")
-saveRDS(
-  merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_M.RDS")),
-    BIVARIATE_ACCEPTED_FARMS,
-    by=c("ID","YEAR")
-  ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_M.RDS")
-)
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_M.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_M.RDS")
+) 
 
 
 
