@@ -917,7 +917,7 @@ print(paste0("Number of duplicate records (ID+YEAR+CROP) in SAVE_PRICE (should b
 
 
 
-saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_I.RDS"))
+saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
 
 
 
@@ -929,11 +929,11 @@ saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table
 message("Copying table A+B ... ")
 saveRDS(
   merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS")),
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_AB.RDS")),
     BIVARIATE_ACCEPTED_FARMS,
     by=c("ID","YEAR")
   ),
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_AB.RDS")
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_AB.RDS")
 )
 
 
@@ -941,11 +941,11 @@ saveRDS(
 message("Copying table C ... ")
 saveRDS(
   merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_C.RDS")),
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_C.RDS")),
     BIVARIATE_ACCEPTED_FARMS,
     by=c("ID","YEAR")
   ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_C.RDS")
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS")
 )
 
 
@@ -953,11 +953,11 @@ saveRDS(
 message("Copying table D ... ")
 saveRDS(
   merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_D.RDS")),
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_D.RDS")),
     BIVARIATE_ACCEPTED_FARMS,
     by=c("ID","YEAR")
   ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_D.RDS")
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS")
 )
 
 
@@ -967,11 +967,11 @@ saveRDS(
 message("Copying table SE ... ")
 saveRDS(
   merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_SE.RDS")),
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS")),
     BIVARIATE_ACCEPTED_FARMS,
     by=c("ID","YEAR")
   ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_SE.RDS")
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS")
 )
 
 
@@ -980,11 +980,11 @@ saveRDS(
 message("Copying table H ... ")
 saveRDS(
   merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_H.RDS")),
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS")),
     BIVARIATE_ACCEPTED_FARMS,
     by=c("ID","YEAR")
   ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_H.RDS")
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS")
 )
 
 
@@ -993,11 +993,11 @@ saveRDS(
 message("Copying table M ... ")
 saveRDS(
   merge(
-    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_M.RDS")),
+    readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_M.RDS")),
     BIVARIATE_ACCEPTED_FARMS,
     by=c("ID","YEAR")
   ),    
-  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_M.RDS")
+  file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS")
 )
 
 

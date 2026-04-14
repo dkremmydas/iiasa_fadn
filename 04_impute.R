@@ -1498,30 +1498,30 @@ TABLE_I.new=I_MANUAL[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,P
 
 
 
-saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_I.RDS"))
+saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
 
 
 #table A+B
 message("Copying table A+B ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_A.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_A.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_A.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_A.RDS")
 )
 
 
 #table C
 message("Copying table C ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_C.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_C.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_C.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS")
 )
 
 
 #table D
 message("Copying table D ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_D.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_D.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_D.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS")
 )
 
 
@@ -1529,16 +1529,16 @@ file.copy(
 #table SE
 message("Copying table SE ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_SE.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_SE.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS")
 )
 
 
 #table H
 message("Copying table H ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_H.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_H.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS")
 ) 
 
 
@@ -1546,8 +1546,8 @@ file.copy(
 #table M
 message("Copying table M ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"table_M.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"table_M.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_M.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS")
 ) 
 
 

@@ -10,7 +10,7 @@ REM ============================================================================
 
 REM What steps to run (1, 2, 3)
 REM For example, to run only steps 1 and 3, set RUN_STEPS=1 3
-set "RUN_STEPS=1 2 3"
+set "RUN_STEPS=1 2 3 4"
 
 REM Default database directory for bootstrapping
 set "DATABASE_DIR=E:\iiasa_fadn\database"
@@ -100,6 +100,28 @@ if !errorlevel! equ 0 (
 ) else (
   echo Step 3: SKIPPED
 )
+
+
+
+echo Step 4: Impute missing values
+echo ============================================================================
+echo !RUN_STEPS! | findstr /i "4" >nul 2>&1
+if !errorlevel! equ 0 (
+  "%RSCRIPT_PATH%" 04_impute.R ^
+    database_dir="%DATABASE_DIR%" ^
+    load_folder="03_outliers" ^
+    save_folder="04_impute"
+  
+  if !errorlevel! neq 0 (
+    echo ERROR: Step 4 -- 04_impute.R failed with exit code !errorlevel!
+    exit /b !errorlevel!
+  )
+  
+  echo Step 4 completed successfully.
+) else (
+  echo Step 4: SKIPPED
+)
+
 
 
 
