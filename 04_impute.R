@@ -89,15 +89,16 @@ CONFIG = list(
   crop.groups = list(
     cereals = c("CWHTC", "CWHTD", "CRYE", "CBRL", "COAT", "CMZ", "CRICE"),
     `other arable` = c("CPOT", "CSUGBT", "CFODRTBR","CCEROTH"),
-    `vegetables, pulses, flowers` = c("CPEA", "CLNTL", "CCRPPROTOTH", "CVEGOF", "CVEGMG", "CVEGUG", "CFLWOUT", "CFLWUG"),
+    `vegetables, pulses, flowers` = c("CPEA", "CLNTL", "CCRPPROTOTH", "CVEGOF", 
+                                      "CVEGMG", "CVEGUG", "CFLWOUT", "CFLWUG"),
     flowers =  c("CFLWUG","CFLWOUT"),
     nurseries = c("CNURS"),
     industrial=c("CTOBAC", "CHOP", "CCOTN", "CRAPE", "CSNFL", "CSOYA", "CLINSED", "CCRPOILOTH", "CFLAX", "CHEMP", "CFIBOTH", "CMEDIC", "CSUGCN", "CCRPINDOTH"),
-    feed=c("CGRSTMP", "CFODMZ", "CLEG", "CFODOTH", "CARALNDSED", "CARAOTH"),
     permanent=c("CAPL", "CPEAR", "CPEACH", "CFRUTTMP", "CFRUTTRPL", "CBERRY", "CNUT", "CORANG", "CCITRSML", "CLMON", "CCITROTH"),
     `olives and grapes`=c("COLV", "COLVFR", "COLVOIL", "CWINE", "CGRPTAB", "CRAISIN", "CGRPWIN"),
     `other permanent`=c("CNURS", "CCRPPERMOTH", "CPERMUG"),
-    grassland=c("CGRSXRG","CRG","CGRSNOUSESUB"  ),
+    grassland=c("CGRSXRG","CRG","CGRSNOUSESUB" ),
+    crops_harv_green = c("CGRSTMP","CFODMZ","CLEG", "CFODOTH", "CARALNDSED", "CARAOTH"),
     fallow=c("CFLND")
   )
   
@@ -320,7 +321,7 @@ EXCEL.list$GRASSLAND_IMPUTATION[["Quantile of yield difference between CAPRI GRA
 #'=> EUROSTAT.VALUE=SHARE.CGRSXRG\*YIELD.CGRSXRG+SHARE.CGR\*0.428\*YIELD.CGRSXRG
 #'=>YIELD.CGRSXRG=EUROSTAT.VALUE/(SHARE.CGRSXRG+SHARE.CGR\*0.428)
 #'
-#'Apart from setting the We set the PRQ=YIELD\*AREA and 
+#'Apart from setting the We set the PRQ=YIELD\*AREA and FUV and TO
 
 tmp1 = copy(GRASS_PY_TO_CORRECT)
 
@@ -364,7 +365,8 @@ tmp1[CROP=="CGRSXRG",":="(
   PRQ=YIELD.CGRSXRG*A,
   PRICE=UVAG.GRAS,
   FUV=UVAG.GRAS*YIELD.CGRSXRG*A,
-  OV=0,CV=0,FCV=0
+  OV=0,CV=0,FCV=0,
+  TO=UVAG.GRAS*YIELD.CGRSXRG*A
 )]
 
 tmp1[CROP=="CRG",":="(
@@ -372,7 +374,8 @@ tmp1[CROP=="CRG",":="(
   PRQ=YIELD.CRG*A,
   PRICE=UVAG.GRAS,
   FUV=UVAG.GRAS*YIELD.CRG*A,
-  OV=0,CV=0,FCV=0
+  OV=0,CV=0,FCV=0,
+  TO=UVAG.GRAS*YIELD.CRG*A
 )]
 
 
@@ -396,6 +399,9 @@ EXCEL.list[["Statistics of missing values"]][["Quantile of yield difference betw
   tmp1[!is.na(YIELD) & CROP=="CRG",
        as.list(quantile((YIELD.CRG-YIELD)/YIELD)),
        by=NUTS0]
+
+
+
 
 
 
@@ -1001,13 +1007,13 @@ I_RAW_CORRECTED = rbindlist(list(
 ), use.names = T)
 
 message(
-paste0("Number of records in I_RAW: ", nrow(TABLE_I),
-       ", Number of records in I_RAW_CORRECTED: ", nrow(I_RAW_CORRECTED),
-       ", Number of records in I_CLEAN_CORRECTED: ", nrow(I_CLEAN_CORRECTED),
-       ", Number of records in GRASS_PY_CORRECTED: ", nrow(GRASS_PY_CORRECTED),
-       ", Number of records in FALLOW: ", nrow(FALLOW),
-       " I_CLEAN_CORRECTED+GRASS_PY_CORRECTED+FALLOW: ", nrow(I_CLEAN_CORRECTED)+nrow(GRASS_PY_CORRECTED)+ nrow(FALLOW)
-)
+  paste0("Number of records in I_RAW: ", nrow(TABLE_I),
+         ", Number of records in I_RAW_CORRECTED: ", nrow(I_RAW_CORRECTED),
+         ", Number of records in I_CLEAN_CORRECTED: ", nrow(I_CLEAN_CORRECTED),
+         ", Number of records in GRASS_PY_CORRECTED: ", nrow(GRASS_PY_CORRECTED),
+         ", Number of records in FALLOW: ", nrow(FALLOW),
+         " I_CLEAN_CORRECTED+GRASS_PY_CORRECTED+FALLOW: ", nrow(I_CLEAN_CORRECTED)+nrow(GRASS_PY_CORRECTED)+ nrow(FALLOW)
+  )
 )
 
 
@@ -1125,7 +1131,7 @@ CAPRI_FRUTTMP_PRICE = copy(tmp2)
 
 
 flower.crops = CONFIG$crop.groups$flowers
- 
+
 tmp1 = I_RAW_CORRECTED[CROP%in%flower.crops]
 
 tmp1 = merge(
@@ -1299,6 +1305,36 @@ knitr::kable(
 
 
 
+### [I_NO_TO] Handle zero TO value ----
+#'------------------------------------------------------------------------------
+#' - For crops not belonging to grassland or green crops,  If TO=CV=OV=FUV=FC=0, I remove PRICE/YIELD imputed
+
+
+
+
+
+EXCEL.list[["CORRECT_TO"]] = list()
+
+
+EXCEL.list[["CORRECT_TO"]][["Number of observations before any corrections, where PRQ==0 & SQ==0 & SV==0 & OV==0 & CV==0 & FUV==0 & FCV==0 & TO==0"]] = 
+  dcast(
+    I_CFRUTTMP[!CROP%in%c(CONFIG$crop.groups$grassland,CONFIG$crop.groups$crops_harv_green),
+            .N,by=.(CROP,ALL.zero=(PRQ==0 & SQ==0 & SV==0 & OV==0 & CV==0 & FUV==0 & FCV==0 & TO==0))],
+    CROP~ALL.zero,value.var="N",fill=0
+  )[,zero.perc:=`TRUE`/(`TRUE`+`FALSE`)][]
+
+
+I_NO_TO = copy(I_CFRUTTMP)
+
+I_NO_TO[!CROP%in%c(CONFIG$crop.groups$grassland,CONFIG$crop.groups$crops_harv_green) & PRQ==0 & SQ==0 & SV==0 & OV==0 & CV==0 & FUV==0 & FCV==0 & TO==0,
+           ":="(PRICE=0,YIELD=0)]
+
+
+
+
+
+
+
 ### [I_BALANCED] Validate Total Output Balance ----
 #'------------------------------------------------------------------------------
 #'
@@ -1341,7 +1377,7 @@ knitr::kable(
 #'We also exclude CARALNDSED, since the original data seem strange.
 
 tmp1 = merge(
-  I_CFRUTTMP,
+  I_NO_TO,
   TABLE_AB[,.(ID,YEAR,NUTS0)],
   by=c("ID","YEAR"),
   all.x=T
@@ -1353,14 +1389,14 @@ I_BALANCED = rbindlist(use.names = T,list(
   merge(   #all excep CVEGUG
     tmp1[CROP!="CVEGUG"],
     tmp1[CROP!="CVEGUG",.(YIELD.min=min(YIELD),YIELD.max=max(YIELD),PRICE.min=min(PRICE),PRICE.max=max(PRICE)),
-           by=.(NUTS0,CROP)],
+         by=.(NUTS0,CROP)],
     by=c("NUTS0","CROP"), all.x=T
   ),
   
   merge(   # CVEGUG
     tmp1[CROP=="CVEGUG"],
     tmp1[CROP=="CVEGUG",.(YIELD.min=min(YIELD),YIELD.max=max(YIELD),PRICE.min=min(PRICE),PRICE.max=max(PRICE)),
-           by=.(CROP)],
+         by=.(CROP)],
     by=c("CROP"), all.x=T
   )
   
@@ -1421,7 +1457,9 @@ I_BALANCED[APPLY_BALANCE==T,
              PRICE = ifelse(PRICE.new>PRICE.max, PRICE.max,  ifelse(PRICE.new<PRICE.min ,PRICE.min, PRICE.new  )      )
            )]
 
-I_BALANCED[APPLY_BALANCE==T, To.est.new:=A*PRICE*YIELD]
+I_BALANCED[, To.est.new:=ifelse(APPLY_BALANCE==T,A*PRICE*YIELD,TO)]
+
+
 
 
 
@@ -1458,7 +1496,7 @@ knitr::kable(
 )
 
 
-#Set al na(YIELD) to 0
+#Set all na(YIELD) to 0
 I_MANUAL[is.na(YIELD),":="(YIELD=0,PRICE=0)]
 I_MANUAL[is.na(PRICE),":="(YIELD=0,PRICE=0)]
 
@@ -1470,7 +1508,7 @@ EXCEL.list[["CHECK_PY_ESTIMATIONS"]] = list(
     dcast(
       rbindlist(use.names=T,list(
         I_MANUAL[,.(variable="fadn_TO",value=sum(0.000001*TO,na.rm=T)),by=CROP],
-        I_MANUAL[,.(variable="AxYIELDxPRICE",value=sum(0.000001*A*YIELD*PRICE)),by=CROP]
+        I_MANUAL[,.(variable="AxYIELDxPRICE",value=sum(0.000001*To.est.new,na.rm=T)),by=CROP]
       )),
       CROP~variable
     )
@@ -1480,10 +1518,12 @@ EXCEL.list[["CHECK_PY_ESTIMATIONS"]] = list(
 
 
 
+
+
 ## [TABLE_I.new] The new table I with the imputed values ----
 #'------------------------------------------------------------------------------
 
-TABLE_I.new=I_MANUAL[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO,YIELD,PRICE)]
+TABLE_I.new=I_MANUAL[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO=To.est.new,YIELD,PRICE)]
 
 
 
@@ -1504,8 +1544,8 @@ saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE
 #table A+B
 message("Copying table A+B ... ")
 file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_A.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_A.RDS")
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_AB.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_AB.RDS")
 )
 
 
