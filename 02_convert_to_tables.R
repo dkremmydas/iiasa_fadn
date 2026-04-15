@@ -95,6 +95,10 @@ if (length(args) > 0) {
   }
 }
 
+# add implied fadn_metadata file
+CONFIG$fadn_metadata = 
+  paste0(CONFIG$external_data_dir,"/raw_data_codes.inc.2020.R")
+
 
 print(CONFIG)
 

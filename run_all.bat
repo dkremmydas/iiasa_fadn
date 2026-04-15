@@ -45,7 +45,7 @@ if !errorlevel! equ 0 (
   "%RSCRIPT_PATH%" 01_import_fadn_data.R ^
     database_dir="%DATABASE_DIR%" ^
     save_folder="01_fadn_rds" ^
-    raw_csv_dir="%FADN_RAW_CSV_DIR%" ^
+    fadn_raw_csv_dir="%FADN_RAW_CSV_DIR%" ^
     fadn_import_regex="%FADN_IMPORT_REGEX%"
   
   if !errorlevel! neq 0 (
