@@ -161,7 +161,7 @@ dir.create(file.path(CONFIG$database_dir,CONFIG$save_folder ), recursive = TRUE)
 #'------------------------------------------------------------------------------
 
 TABLE_AB =  readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_AB.RDS"))
-
+TABLE_AB[,w:=SYS02]
 
 
 ## [TABLE_I] ----
@@ -172,7 +172,6 @@ TABLE_I =  merge(
   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS1,NUTS2,ORGANIC,ALTITUDE,w=SYS02,TF8,TF14)],
   by=c("ID","YEAR")
 )
-
 
 #statistics of missing values
 EXCEL.list[["Statistics of missing values"]] = list()
@@ -1418,7 +1417,7 @@ I_BALANCED[,":="(
   TO.to.TO_set = TO/TO.est
 )]
 
-I_BALANCED[,APPLY_BALANCE:=ifelse(CROP%in%c("CGRSTMP","CARALNDSED","CFLND","CGRSXRG","CRG","CNURS","CFLWUG","CFLWOUT"),FALSE,TRUE)]  #select which crops to apply the procedure for
+I_BALANCED[,APPLY_BALANCE:=ifelse(CROP%in%c("CFLND","CNURS","CFLWUG","CFLWOUT"),FALSE,TRUE)]  #select which crops to apply the procedure for
 
 I_BALANCED[TO.to.TO_set<1 & abs(PRICE-PRICE.min)<.01 & abs(YIELD-YIELD.min)<.01, APPLY_BALANCE:=F]  #if we are already in the lower limit
 I_BALANCED[TO.to.TO_set>1 & abs(PRICE-PRICE.max)<.01 & abs(YIELD-YIELD.max)<.01, APPLY_BALANCE:=F] #if we are already in the upper limit
@@ -1463,7 +1462,6 @@ I_BALANCED[, To.est.new:=ifelse(APPLY_BALANCE==T,A*PRICE*YIELD,TO)]
 
 
 
-
 ### [I_MANUAL] Manual corrections of Yield and Prices ----
 #'------------------------------------------------------------------------------
 #'
@@ -1496,27 +1494,20 @@ knitr::kable(
 )
 
 
+#For grassland and green-harvested crops, set TO and FUV explicitly.
+
+I_MANUAL[CROP%in%c(CONFIG$crop.groups$grassland,CONFIG$crop.groups$crops_harv_green) &  To.est.new==0 &!is.na(YIELD) & !is.na(PRICE),
+         ":="(
+           FUV=A*PRICE*YIELD,
+           To.est.new=A*PRICE*YIELD
+         )]
+  
+  
+
+
 #Set all na(YIELD) to 0
 I_MANUAL[is.na(YIELD),":="(YIELD=0,PRICE=0)]
 I_MANUAL[is.na(PRICE),":="(YIELD=0,PRICE=0)]
-
-
-
-#Check if the original TO equals to the yield and price we have estimated
-EXCEL.list[["CHECK_PY_ESTIMATIONS"]] = list(
-  "Total output from TO (original) and from A*YIELD*PRICE (estimations); in mil eur" = 
-    dcast(
-      rbindlist(use.names=T,list(
-        I_MANUAL[,.(variable="fadn_TO",value=sum(0.000001*TO,na.rm=T)),by=CROP],
-        I_MANUAL[,.(variable="AxYIELDxPRICE",value=sum(0.000001*To.est.new,na.rm=T)),by=CROP]
-      )),
-      CROP~variable
-    )
-)
-
-
-
-
 
 
 
@@ -1524,6 +1515,75 @@ EXCEL.list[["CHECK_PY_ESTIMATIONS"]] = list(
 #'------------------------------------------------------------------------------
 
 TABLE_I.new=I_MANUAL[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO=To.est.new,YIELD,PRICE)]
+
+
+
+
+# Validation of imputations ----
+#'------------------------------------------------------------------------------
+
+#Check if the original TO equals to the yield and price we have estimated
+EXCEL.list[["VALIDATION_TABLE"]] = list(
+  "Total output from TO (original) and from A*YIELD*PRICE (estimations); in mil eur; represented farms (after multiplication with weights)" = 
+    dcast(
+      rbindlist(use.names=T,list(
+        
+        merge(
+          TABLE_I,
+          TABLE_AB[,.(ID,YEAR)],
+          all.x=T,by=c("ID","YEAR")
+        )[,.(variable="fadn_TO",value=sum(0.000001*w*TO,na.rm=T)),by=CROP],
+        
+        merge(
+          TABLE_I.new,
+          TABLE_AB[,.(ID,YEAR,w)],
+          all.x=T,by=c("ID","YEAR")
+        )[,.(variable="own_TO",value=sum(0.000001*w*TO,na.rm=T)),by=CROP]
+        
+      )),
+      CROP~variable
+    ),
+  
+  
+  "Total output from FUV (original) and from A*YIELD*PRICE (estimations); in mil eur; represented farms (after multiplication with weights)" = 
+    dcast(
+      rbindlist(use.names=T,list(
+        
+        merge(
+          TABLE_I,
+          TABLE_AB[,.(ID,YEAR)],
+          all.x=T,by=c("ID","YEAR")
+        )[,.(variable="fadn_FUV",value=sum(0.000001*w*FUV,na.rm=T)),by=CROP],
+        
+        merge(
+          TABLE_I.new,
+          TABLE_AB[,.(ID,YEAR,w)],
+          all.x=T,by=c("ID","YEAR")
+        )[,.(variable="own_FUV",value=sum(0.000001*w*FUV,na.rm=T)),by=CROP]
+        
+      )),
+      CROP~variable
+    )
+)
+
+
+#Review how initial and own TABLE_I differ
+tmp1 = merge(
+  TABLE_I[,.(ID,YEAR,CROP,FUV.orig=FUV,TO.orig=TO)],
+  TABLE_I.new[,.(ID,YEAR,CROP,FUV.own=FUV,TO.own=TO)],
+  all.x=T,by=c("ID","YEAR","CROP")
+)
+
+tmp1[,TO.perc:=(TO.own-TO.orig)/TO.orig]
+tmp1[,FUV.perc:=(FUV.own-FUV.orig)/FUV.orig]
+
+EXCEL.list[["VALIDATION_TABLE"]][["Quantile of TO-own minus TO-original TO (% of original"]] =
+  tmp1[TO.orig>0 | TO.own>0,as.list(quantile(TO.perc,na.rm=T)),by=CROP]
+
+EXCEL.list[["VALIDATION_TABLE"]][["Quantile of FUV-own minus FUV-original TO (% of original"]] =
+  tmp1[FUV.orig>0 | FUV.own>0,as.list(quantile(FUV.perc,na.rm=T)),by=CROP]
+
+
 
 
 
@@ -1537,8 +1597,6 @@ TABLE_I.new=I_MANUAL[,.(ID,YEAR,CROP,A,TA,IRA,PRQ,SQ,SV,OV,CV,FUV,FCV,TO=To.est.
 
 
 
-
-saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
 
 
 #table A+B
@@ -1581,6 +1639,9 @@ file.copy(
   to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS")
 ) 
 
+
+message("Saving new table I ... ")
+saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
 
 
 #table M
