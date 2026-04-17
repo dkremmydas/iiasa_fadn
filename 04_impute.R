@@ -1512,7 +1512,7 @@ I_MANUAL[is.na(PRICE),":="(YIELD=0,PRICE=0)]
 
 #Remove To.est.new=0
 EXCEL.list[["I_MANUAL"]] = list(
-  "Crops with To.est.new after manual correction; TRUE means the To.est.new (everything will be removed)"=
+  "Crops with To.est.new after manual correction; TRUE means the To.est.new (everything will be removed except FALLOW)"=
     dcast(
       I_MANUAL[,.N,by=.(To.est.new.zro=(To.est.new==0),CROP)],
       CROP~To.est.new.zro,
@@ -1521,7 +1521,7 @@ EXCEL.list[["I_MANUAL"]] = list(
 )
 
 
-I_MANUAL = I_MANUAL[To.est.new>0]
+I_MANUAL = I_MANUAL[(!CROP=="CFLND" & To.est.new>0) | CROP=="CFLND"]
 
 
 
