@@ -1510,6 +1510,20 @@ I_MANUAL[is.na(YIELD),":="(YIELD=0,PRICE=0)]
 I_MANUAL[is.na(PRICE),":="(YIELD=0,PRICE=0)]
 
 
+#Remove To.est.new=0
+EXCEL.list[["I_MANUAL"]] = list(
+  "Crops with To.est.new after manual correction; TRUE means the To.est.new (everything will be removed)"=
+    dcast(
+      I_MANUAL[,.N,by=.(To.est.new.zro=(To.est.new==0),CROP)],
+      CROP~To.est.new.zro,
+      value.var="N",fill=0
+    )
+)
+
+
+I_MANUAL = I_MANUAL[To.est.new>0]
+
+
 
 ## [TABLE_I.new] The new table I with the imputed values ----
 #'------------------------------------------------------------------------------

@@ -455,6 +455,17 @@ TABLE_I_1 <- rbindlist(tmp1,
                          fill = TRUE)[,.(ID,YEAR,CROP,A,CV,FCV,FUV,OV,PRQ,SQ,SV,TA,IRA,TO)]
 
 
+#If for a file (country-year) a column had everywhere the value of zero, then this column becomes NA here.
+# So we correct it
+cols <- c("CV","OV","FUV","FCV","IRA","PRQ","SQ","SV","TO")
+
+TABLE_I_1[, (cols) := lapply(.SD, function(x) {
+  x[is.na(x)] <- 0
+  x
+}), .SDcols = cols]
+
+
+
 message("Loaded TABLE_I with ", nrow(TABLE_I_1), " rows and ", ncol(TABLE_I_1), " columns.")
 
 
