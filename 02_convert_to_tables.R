@@ -554,6 +554,7 @@ TABLE_I_3.direct = TABLE_I_2[CROP%in%crops.incl.directly,.(ID,YEAR,CROP,A,TA,IRA
 #' First we merge all "CWINEPDO","CWINEPGI","CWINEOTH","CGRPWINPDO","CGRPWINPGI","CGRPWINOTH" into an "CWINE" activity
 #' First, we allocate the by product values into the individual activities. The allocation key is the relative value of the activity in the farm's wine and grape activities.
 #' Then, we merge "CWINEPDO","CWINEPGI","CWINEOTH" into CWINE (grapes for wine, sold as wine) and "CGRPWINPDO","CGRPWINPGI","CGRPWINOTH" into CGRPWIN (grapes for wine, sold as grapes).
+#' We also assume that production from 2015 and afterwards is in hectoliters. So we divide by 10 to get to tonnes
 #' Finally, we append the data into  table I.
 #' Another treatment is that some times
 
@@ -568,9 +569,8 @@ crops.grapes.byproducts = c("CVINMISC","CVINBY")
 
 
 #get and merge wines
-## The PRQ are provided in hectoliters and in quintals, so we divide by 10 (x0.1)
 tmp1 = TABLE_I_2[CROP%in%c(cwine.crops,cgrpapes_for_wine),
-  .(A=sum(A),TA=sum(TA),IRA=sum(IRA),PRQ=sum(PRQ)*0.1,SQ=sum(SQ),SV=sum(SV),
+  .(A=sum(A),TA=sum(TA),IRA=sum(IRA),PRQ=sum(PRQ),SQ=sum(SQ),SV=sum(SV),
     OV=sum(OV),CV=sum(CV),FUV=sum(FUV),FCV=sum(FCV),TO=sum(TO)),
     by=.(ID,YEAR)][,CROP:="CWINE"]
 
