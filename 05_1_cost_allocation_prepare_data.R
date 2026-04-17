@@ -667,148 +667,46 @@ kable_print(
 
 
 
-# [PRIOR_DATA_SOURCE] ----
+# [PRIOR_DATA] ----
 #'------------------------------------------------------------------------------
 #' The main data table we will use for the prior calculation
 
 tmp1 = merge(
   
-  dcast(
-    TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
-              .(ID,YEAR,cost_category,value.crop)],
-    ID+YEAR~cost_category,
-    value.var="value.crop", fill=0
-  ),
+  TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
+              .(ID,YEAR,cost_category,cost=value.crop)],
   
-  dcast(
-    TABLE_I_WITH_QUANTILES[,.(ID,YEAR,CROP,TO)],
-    ID+YEAR~CROP,
-    value.var="TO", fill=0
-  ),
+  TABLE_I_WITH_QUANTILES[,.(TO=sum(TO)),by=.(ID,YEAR)],
   
- by=c("ID","YEAR") 
+ by=c("ID","YEAR"), all.x=T
   
 )
 
+tmp1[,cost.perc:=cost/TO]
 
-tmp1 = merge(
-  tmp1,
-  TABLE_AB[,.(ID,YEAR,NUTS0,ORGANIC,TF14)],
+
+#exclude all farms-years that have at least one cot category > TO
+id_year_exclude = unique(tmp1[cost>TO,.(ID_YEAR = paste0(ID,"_",YEAR))])
+
+tmp2=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
+
+tmp2 = merge(
+  tmp2,
+  TABLE_AB[,.(ID,YEAR,NUTS0,TF14,ORGANIC,w=SYS02)],
   all.x=T,by=c("ID","YEAR")
 )
 
 
-#Estimate priors based on nnls - "YEAR", "NUTS0", "TF14", "ORGANIC"
-
-cost_cols <- c(CONFIG$costs_groups$costs_crop_spec,
-               CONFIG$costs_groups$costs_to_allocate)
-
-group_cols <- c("YEAR", "NUTS0", "TF14", "ORGANIC")
-
-activity_cols <- setdiff(names(tmp1), c("ID", group_cols, cost_cols))
-
-
-library(nnls)
-
-res1 <- tmp1[
-  ,
-  {
-    Y <- as.matrix(.SD[, activity_cols, with = FALSE])
-    storage.mode(Y) <- "double"
-    
-    rbindlist(lapply(cost_cols, function(cost_var) {
-      C <- .SD[[cost_var]]
-      
-      fit <- nnls(Y, C)
-      
-      data.table(
-        cost_category = cost_var,
-        CROP = activity_cols,
-        coef = fit$x,
-        N = .N
-      )
-    }))
-  },
-  by = .(YEAR, NUTS0, TF14, ORGANIC)
-]
-
-
-
-#Estimate priors based on nnls - "NUTS0", "TF14", "ORGANIC"
-
-cost_cols <- c(CONFIG$costs_groups$costs_crop_spec,
-               CONFIG$costs_groups$costs_to_allocate)
-
-group_cols <- c("NUTS0", "TF14", "ORGANIC")
-
-activity_cols <- setdiff(names(tmp1), c("ID","YEAR", group_cols, cost_cols))
-
-
-res2 <- tmp1[
-  ,
-  {
-    Y <- as.matrix(.SD[, activity_cols, with = FALSE])
-    storage.mode(Y) <- "double"
-    
-    rbindlist(lapply(cost_cols, function(cost_var) {
-      C <- .SD[[cost_var]]
-      
-      fit <- nnls(Y, C)
-      
-      data.table(
-        cost_category = cost_var,
-        CROP = activity_cols,
-        coef = fit$x,
-        N = .N
-      )
-    }))
-  },
-  by = .( NUTS0, TF14, ORGANIC)
-]
-
-
-#Estimate priors based on nnls - "NUTS0", "TF14"
-
-cost_cols <- c(CONFIG$costs_groups$costs_crop_spec,
-               CONFIG$costs_groups$costs_to_allocate)
-
-group_cols <- c("NUTS0", "TF14")
-
-activity_cols <- setdiff(names(tmp1), c("ID","YEAR","ORGANIC", group_cols, cost_cols))
-
-
-library(nnls)
-
-res3 <- tmp1[
-  ,
-  {
-    Y <- as.matrix(.SD[, activity_cols, with = FALSE])
-    storage.mode(Y) <- "double"
-    
-    rbindlist(lapply(cost_cols, function(cost_var) {
-      C <- .SD[[cost_var]]
-      
-      fit <- nnls(Y, C)
-      
-      data.table(
-        cost_category = cost_var,
-        CROP = activity_cols,
-        coef = fit$x,
-        N = .N
-      )
-    }))
-  },
-  by = .( NUTS0, TF14)
-]
-
-
-
-PRIOR_DATA_SOURCE = merge(
-  tmp1,
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS1,NUTS2,TF14,ORGANIC,ALTITUDE)],
-  all.x=T,
-  by=c("ID","YEAR")
+#Bring together the crops
+tmp3 = merge(
+  TABLE_I_WITH_QUANTILES[,.(ID,YEAR,CROP)],
+  tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , TF14, ORGANIC ,       w)],
+  by=c("ID","YEAR"),
+  allow.cartesian = T
 )
+  
+#Compute the weigthed average theta coefficient
+PRIOR_DATA = tmp3[,.(cost.perc.w=weighted.mean(cost.perc,w),N=.N),by=.(NUTS0,TF14,ORGANIC,CROP,cost_category)]
 
 
 
