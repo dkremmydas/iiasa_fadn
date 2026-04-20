@@ -508,95 +508,17 @@ tmp1 = merge(
 
 tmp2 = merge(
   tmp1,
-  YIELD_QUANTILE[source=="YEAR-NUTS0-NUTS2-ORGANIC",.(YEAR,CROP,NUTS0,NUTS2,ORGANIC,N,YIELD.q33,YIELD.q66,source)],
+  YIELD_QUANTILE,
   all.x=T,
   by=c("YEAR","CROP","NUTS0","NUTS2","ORGANIC")
 )
 
-
-
-tmp3 = rbindlist(use.names = T,list(
-
-  tmp2[!is.na(N)],
-
-  merge(
-    tmp2[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
-    YIELD_QUANTILE[source=="YEAR-NUTS0-ORGANIC",.(YEAR,CROP,NUTS0,ORGANIC,N,YIELD.q33,YIELD.q66,source)],
-    all.x=T,
-    by=c("YEAR","CROP","NUTS0","ORGANIC")
-  )
-
-
-))
-
-
-tmp4 = rbindlist(use.names = T,list(
-
-  tmp3[!is.na(N)],
-
-  merge(
-    tmp3[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
-    YIELD_QUANTILE[source=="NUTS0-ORGANIC",.(CROP,NUTS0,ORGANIC,N,YIELD.q33,YIELD.q66,source)],
-    all.x=T,
-    by=c("CROP","NUTS0","ORGANIC")
-  )
-
-
-))
-
-
-
-tmp5 = rbindlist(use.names = T,list(
-
-  tmp4[!is.na(N)],
-
-  merge(
-    tmp4[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
-    YIELD_QUANTILE[source=="NUTS0",.(CROP,NUTS0,N,YIELD.q33,YIELD.q66,source)],
-    all.x=T,
-    by=c("CROP","NUTS0")
-  )
-
-
-))
-
-
-tmp6 = rbindlist(use.names = T,list(
-
-  tmp5[!is.na(N)],
-
-  merge(
-    tmp5[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
-    YIELD_QUANTILE[source=="EU",.(CROP,N,YIELD.q33,YIELD.q66,source)],
-    all.x=T,
-    by=c("CROP")
-  )
-
-
-))
-
-
-EXCEL.list[["TABLE_I_WITH_QUANTILES"]] = list(
-  "Source cell of the quantile information (number of observations)" = tmp6[,.N,by=source]
-)
-
-
-tmp6[,YIELD.q:=ifelse(YIELD<YIELD.q33,"Q0-Q33",ifelse(YIELD<=YIELD.q66,"Q33-Q66","Q66-Q100"))]
-
-
-EXCEL.list[["TABLE_I_WITH_QUANTILES"]][["Number of observations according to the quantile they are"]] =
-  dcast(
-    tmp6,
-    CROP~YIELD.q,
-    length
-  )
-
-
+tmp2[,YIELD.q:=ifelse(YIELD<q33,"Q0-Q33",ifelse(YIELD<=q66,"Q33-Q66","Q66-Q100"))]
 
 
 TABLE_I_WITH_QUANTILES = merge(
   TABLE_I,
-  tmp6[,.(ID,YEAR,CROP,YIELD.q)],
+  tmp2[,.(ID,YEAR,CROP,YIELD.q)],
   all.x=T,
   by=c("ID","YEAR","CROP")
 )
