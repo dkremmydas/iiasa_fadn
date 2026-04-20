@@ -1,8 +1,8 @@
 #'------------------------------------------------------------------------------
 #'
 #' The purpose of this file is to allocate farm-level costs into the various cost categories
-#' 
-#' 
+#'
+#'
 #' Author: Dimitrios Kremmydas
 #' Created: 15/April/2026
 #'
@@ -48,28 +48,28 @@ GDX.list=list()
 CONFIG = list(
   #Where the database folder is
   database_dir = "E:/iiasa_fadn/database",
-  
+
   #what is the directory to load the data
   load_folder =  "04_impute",
-  
+
   #what is the directory to save the data from this step
   save_folder =  "05_cost_allocation",
-  
+
   #The minimum observations to accept a cell for defining the yield quantiles
   yield_cell_min_size = 60,
-  
-  
+
+
   #Costs groups in relation to allocation to crop/livestock sector
   costs_groups = list(
     costs_crop_spec= c("IPROT_V","ICRPOTH_V","IFERT_V","ISEDFPR_V","ISEDPUR_V"),
     costs_lvst_spec = c("ILOTH_VET_V","ILVOTH_V","IVET_V","IPLTRFEDFPR_V","IPIGFEDFPR_V","ILVFEDFPR_V","IPLTRFEDPUR_V","IPIGFEDPUR_V","IGRFEDCRSPUR_V","IGRFEDCNCTRPUR_V"),
     costs_to_allocate = c("ICNTR_V","IFULS_V","IELE_V","IHFULS_V","IWATR_V","LABOR_VALUE")
   ),
-  
+
   #Where to save a report file of this step
   report_file="_report.xlsx"
-  
-  
+
+
 )
 
 #Precedence of configuration:
@@ -91,7 +91,7 @@ if (file.exists(config_ini_path)) {
       CONFIG[[key]] <- value
     }
   }
-} 
+}
 
 # Parse command-line arguments and update CONFIG
 ## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
@@ -163,7 +163,7 @@ TABLE_SE =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.
 # SE016	Unpaid labour input	in hours
 # SE020	Paid labour input	in AWU
 # SE021	Paid labour Input	in hours
-# 
+#
 
 tmp1 = merge(
   TABLE_SE[,.(ID,YEAR,labor.all=SE011,labour.paid=SE021,labor.unpaid=SE016,wages.paid=SE370,wage=SE370/SE021)],
@@ -172,50 +172,38 @@ tmp1 = merge(
 )
 
 #merge the median for NUTS1-TF14-YEAR with original data
-tmp2 = merge(
-  tmp1,
-  tmp1[labour.paid>0,.(wage.nuts1_tf14_year=quantile(wage,0.5)),by=.(NUTS1,TF14,YEAR)],
-  all.x=T,
-  by=c("NUTS1","TF14","YEAR")
+tmp2 = cascaded_aggregation(
+  cascade_dt = tmp1,
+  cascade_value_col = "wage",
+  cascade_functions = "median",
+  cascade_hierarchy = list(
+    c("YEAR","NUTS0","NUTS1","TF14"),
+    c("YEAR","NUTS0","TF14"),
+    c("YEAR","NUTS0"),
+    c("YEAR")
+  )
 )
+setnames(tmp2,"median","wage.aggr")
 
-tmp2 = merge(
-  tmp2,
-  tmp1[labour.paid>0,.(wage.nuts0_tf14_year=quantile(wage,0.5)),by=.(NUTS0,TF14,YEAR)],
-  all.x=T,
-  by=c("NUTS0","TF14","YEAR")
-)
-
-tmp2 = merge(
-  tmp2,
-  tmp1[labour.paid>0,.(wage.nuts0_year=quantile(wage,0.5)),by=.(NUTS0,YEAR)],
-  all.x=T,
-  by=c("NUTS0","YEAR")
-)
-
-tmp2 = merge(
-  tmp2,
-  tmp1[labour.paid>0,.(wage.year=quantile(wage,0.5)),by=.(YEAR)],
-  all.x=T,
-  by=c("YEAR")
-)
 
 
 #do the cascade; get the final table with wages
-tmp3 = copy(tmp2)
+tmp3 = merge(
+  tmp1,
+  tmp2,
+  c("YEAR","NUTS0","NUTS1","TF14"),
+  all.x=T
+)
+
+
 tmp3[is.infinite(wage),wage:=NA]
 tmp3[!is.na(wage),":="(source="own",wage.final=wage)]
-tmp3[is.na(wage.final) & !is.na(wage.nuts1_tf14_year),":="(source="nuts1_tf14_year",wage.final=wage.nuts1_tf14_year)]
-tmp3[is.na(wage.final) & !is.na(wage.nuts0_tf14_year),":="(source="nuts0_tf14_year",wage.final=wage.nuts0_tf14_year)]
-tmp3[is.na(wage.final) & !is.na(wage.nuts0_year),":="(source="nuts0_year",wage.final=wage.nuts0_year)]
-tmp3[is.na(wage.final) & !is.na(wage.year),":="(source="year",wage.final=wage.year)]
+tmp3[is.na(wage),":="(source=source_group,wage.final=wage.aggr)]
 
 #correct cases where labour.paid==0 & wages.paid>0
 ## impute the hours of labour.paid
 tmp3[labour.paid==0 & wages.paid>0,labour.paid:=wages.paid/wage.final]
 
-
-kable_print(tmp3[,.N,by=source],caption = "Imputation of hours of labour by source of estimation")
 
 WAGES = tmp3[,.(ID,YEAR,labor.all,labour.paid,labor.unpaid,wages.paid,wage.used=wage.final)]
 
@@ -223,7 +211,7 @@ WAGES = tmp3[,.(ID,YEAR,labor.all,labour.paid,labor.unpaid,wages.paid,wage.used=
 
 ## [TABLE_H] ----
 #'------------------------------------------------------------------------------
-#'Costs with all labour cost (including opportunity cost of labor) 
+#'Costs with all labour cost (including opportunity cost of labor)
 
 tmp1 = melt(
   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"/TABLE_H.RDS"))[,-c("SOURCE_FILE")],
@@ -240,14 +228,14 @@ tmp2 = merge(
 
 #add foreign+family labor cost
 TABLE_H = rbindlist(use.names=T,list(
-  
+
   tmp2,
-  
+
   WAGES[,.(cost_category="WAGE_PER_HOUR",ID,YEAR,value=wage.used,cost_descr="The wage (euro per hour); based on our own estimations")],
-  
+
   WAGES[,.(cost_category="LABOR_VALUE",ID,YEAR,value=labor.all*wage.used,cost_descr="The total of labour, including opportunity cost (euro); based on our own estimations")]
-  
-  
+
+
 ))
 
 
@@ -267,8 +255,8 @@ IRRIGATED = TABLE_I[,.(A.irrigated=sum(IRA)),by=.(ID,YEAR)]
 
 # Split costs between crop and livestock sectors ----
 #'------------------------------------------------------------------------------
-#' Take the ratio of the sum of the costs of each overhead category between the crop and the animal sector and use them as allocation key (per NUTS0 and ECS). We term this approach as MED. 
-#' 
+#' Take the ratio of the sum of the costs of each overhead category between the crop and the animal sector and use them as allocation key (per NUTS0 and ECS). We term this approach as MED.
+#'
 #' In both cases, if a farm has only crop or only animals, all costs are allocated to the corresponding category
 
 
@@ -292,7 +280,7 @@ COST_DATA_FOR_ALLOC = merge(
 ## [TABLE_H_med] The allocation based n MED approach  ----
 #'------------------------------------------------------------------------------
 #' ratios of the sum of costs between TF14 related to crop sector versus the ones related to animals
-#' 
+#'
 #' x+y=value
 #' x/y = ratio
 #' ... y = value/(1+ratio)
@@ -332,21 +320,21 @@ tmp3 = merge(
 
 
 #farms that are both crop and livestock
-tmp3[lsu>0 & uaa>0 & TO.crop!=0 & TO.lvst!=0,":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]  
+tmp3[lsu>0 & uaa>0 & TO.crop!=0 & TO.lvst!=0,":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]
 
 #farms that are only crop
 tmp3[lsu==0 & uaa>0 & TO.crop!=0 & TO.lvst==0,":="(value.lvst=0,value.crop=value)]
 
 #farms that are only livestock
-tmp3[lsu>0 & uaa==0 & TO.crop==0 & TO.lvst!=0,":="(value.lvst=value,value.crop=0)]  
+tmp3[lsu>0 & uaa==0 & TO.crop==0 & TO.lvst!=0,":="(value.lvst=value,value.crop=0)]
 
 
-#' Heating fuel cost (5030) 
+#' Heating fuel cost (5030)
 #' If there is both crop+livestock and no Under_GLASS crop, we assign it to the livestock sector
 tmp3[cost_category=="IHFULS_V" & TO.lvst>0 & TO.under_glass==0 & TO.crop>0,":="(value.lvst=value,value.crop=0)]
 
 
-#' Water cost (5040) 
+#' Water cost (5040)
 #' If there is both crop+livestock and no Irrigated crops, we assign it to the livestock sector
 tmp3[cost_category=="IWATR_V" & TO.lvst>0 & A.irrigated==0 & TO.crop>0,":="(value.lvst=value,value.crop=0)]
 
@@ -361,13 +349,13 @@ tmp3[is.na(value.lvst) & TO.lvst>0 & TO.crop<0, ":="(value.lvst=value,value.crop
 
 tmp3[is.na(value.lvst) & TO.lvst>0 & TO.crop==0, ":="(value.lvst=value,value.crop=0)]
 
-tmp3[is.na(value.lvst) & TO.lvst==0 & TO.crop>0, ":="(value.lvst=0,value.crop=value)] 
+tmp3[is.na(value.lvst) & TO.lvst==0 & TO.crop>0, ":="(value.lvst=0,value.crop=value)]
 
-tmp3[is.na(value.lvst) & TO.lvst==0 & lsu==0 & uaa>0, ":="(value.lvst=0,value.crop=value)] 
+tmp3[is.na(value.lvst) & TO.lvst==0 & lsu==0 & uaa>0, ":="(value.lvst=0,value.crop=value)]
 
-tmp3[is.na(value.lvst) & TO.crop==0 & uaa==0, ":="(value.lvst=value,value.crop=0)] 
+tmp3[is.na(value.lvst) & TO.crop==0 & uaa==0, ":="(value.lvst=value,value.crop=0)]
 
-tmp3[is.na(value.lvst) , ":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]  
+tmp3[is.na(value.lvst) , ":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]
 
 tmp3[is.na(value.lvst) , ":="(value.lvst=0.5*value,value.crop=0.5*value)]    #alloc is undefined
 
@@ -383,20 +371,20 @@ cat("\nNumber of farms without allocation: ", nrow(tmp3[is.na(value.lvst)]),"\n"
 
 
 TABLE_H_med = rbindlist(use.names=T,list(
-  
+
   tmp3[,.(ID,YEAR,cost_category,value,value.crop,value.lvst)],   #allocated
-  
+
   TABLE_H[cost_category%in%CONFIG$costs_groups$costs_crop_spec,
           .(ID,YEAR,cost_category,value,value.crop=value,value.lvst=0)],
-  
+
   TABLE_H[cost_category%in%CONFIG$costs_groups$costs_lvst_spec,
           .(ID,YEAR,cost_category,value,value.crop=0,value.lvst=value)],
-  
+
   TABLE_H[!cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,
                               CONFIG$costs_groups$costs_lvst_spec,
                               CONFIG$costs_groups$costs_to_allocate),
           .(ID,YEAR,cost_category,value,value.crop=0,value.lvst=0)]
-  
+
 ))
 
 #check that the original TABLE_H and the new one has the same number of row
@@ -410,32 +398,32 @@ message("\nTABLE_H_med nrow = ",nrow(TABLE_H_med),"\n")
 
 
 tmp1 =  rbindlist(use.names=T,list(
-  
-  
+
+
   #crop sector
-  
+
   COST_DATA_FOR_ALLOC[ uaa>0 & TO.crop>0 & lsu==0 & TO.lvst==0,.(ID,cost_category,YEAR,sector="crop",method="BENCH",value=value/uaa)],
-  
+
   merge(
     TABLE_H_med[cost_category%in%CONFIG$costs_to_allocate],
     TABLE_SE[,.(ID,YEAR,uaa=SE025)],
     all.x=T,by=c("ID","YEAR")
   )[ uaa>0 ,.(ID,cost_category,YEAR,sector="crop",method="MED",value=value.crop/uaa)],
-  
-  
-  
+
+
+
   #animal sector
-  
+
   COST_DATA_FOR_ALLOC[uaa==0 & TO.crop==0 & lsu>0 & TO.lvst>0,.(ID,cost_category,YEAR,sector="animal",method="BENCH",value=value/lsu)],
-  
+
   merge(
     TABLE_H_med[cost_category%in%CONFIG$costs_to_allocate],
     TABLE_SE[,.(ID,YEAR,lsu=SE080)],
     all.x=T,by=c("ID","YEAR")
   )[ lsu>0 ,.(ID,cost_category,YEAR,sector="animal",method="MED",value=value.lvst/lsu)]
-  
-  
-  
+
+
+
 ))
 
 tmp1 = merge(
@@ -449,16 +437,16 @@ tmp1[cost_category=="LABOR_VALUE",cost_descr:="The total of labour, including op
 
 EXCEL.list[["CROP LVST ALLOCATION bench"]] = list()
 
-EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (all quantiles)"]]= 
-  
+EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (all quantiles)"]]=
+
   melt(
     tmp1[,as.list(quantile(value,c(0.25,0.50,0.75))),by=.(YEAR,sector,method,cost_descr)],
     id.vars =c("YEAR","sector","cost_descr","method"),variable.name = "Q"
   )
 
 
-EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (median)"]]= 
-  
+EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (median)"]]=
+
   dcast(
     tmp1[,as.list(quantile(value,c(0.50))),by=.(YEAR,sector,method,cost_descr)],
     YEAR+sector+cost_descr~method,value.var="50%"
@@ -475,7 +463,7 @@ EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark
 
 
 
-# [YIELD_QUANTILE] ----
+## [YIELD_QUANTILE] ----
 #'------------------------------------------------------------------------------
 #' The quantile of yields for each crop
 
@@ -486,74 +474,30 @@ tmp1 = merge(
 )
 
 
-#Get yield quantiles for different cells
-tmp2 = rbindlist(use.names=T,list(
-  
-  tmp1[,.(
-    source="YEAR-NUTS0-NUTS2-ORGANIC",
-    N=.N,
-    YIELD.q33=quantile(YIELD,0.33),
-    YIELD.q66=quantile(YIELD,0.66)
-  ),by=.(YEAR,CROP,NUTS0,NUTS2,ORGANIC)],
-  
-  tmp1[,.(
-    source="YEAR-NUTS0-ORGANIC",
-    NUTS2=NA,
-    N=.N,
-    YIELD.q33=quantile(YIELD,0.33),
-    YIELD.q66=quantile(YIELD,0.66)
-  ),by=.(YEAR,CROP,NUTS0,ORGANIC)],
-  
-  tmp1[,.(
-    source="NUTS0-ORGANIC",
-    NUTS2=NA,
-    YEAR=NA,
-    N=.N,
-    YIELD.q33=quantile(YIELD,0.33),
-    YIELD.q66=quantile(YIELD,0.66)
-  ),by=.(CROP,NUTS0,ORGANIC)],
-  
-  tmp1[,.(
-    source="NUTS0",
-    YEAR=NA,
-    NUTS2=NA,
-    ORGANIC=NA,
-    N=.N,
-    YIELD.q33=quantile(YIELD,0.33),
-    YIELD.q66=quantile(YIELD,0.66)
-  ),by=.(CROP,NUTS0)],
-  
-  
-  tmp1[,.(
-    source="EU",
-    YEAR=NA,
-    NUTS0=NA,
-    NUTS2=NA,
-    ORGANIC=NA,
-    N=.N,
-    YIELD.q33=quantile(YIELD,0.33),
-    YIELD.q66=quantile(YIELD,0.66)
-  ),by=.(CROP)]
-  
-))
-
-
-#Keep the cell that has more than 30 farms and is as more detailed as possible 
-YIELD_QUANTILE <- tmp2[N >= CONFIG$yield_cell_min_size]
-
-
+YIELD_QUANTILE = cascaded_aggregation(
+  cascade_dt = tmp1,
+  cascade_functions = "quantile",
+  cascade_value_col = "YIELD",
+  cascade_threshold_N = 5,
+  cascade_quantile_prob = c(0.33,0.66),
+  cascade_hierarchy = list(
+    c("YEAR","NUTS0","NUTS2","ORGANIC","CROP"),
+    c("YEAR","NUTS0","ORGANIC","CROP"),
+    c("NUTS0","ORGANIC","CROP"),
+    c("NUTS0","CROP")
+  ),
+  verbose = T
+)
 
 EXCEL.list[["YIELD_QUANTILE"]] = list(
-  
-  "Distribution of number of farms per cell" = tmp2[,as.list(quantile(N)),by=source],
-  
-  "Distribution of number of farms per cropfor the case of NUTs0-ORGANIC cell" = tmp2[source=="NUTS0-ORGANIC",as.list(quantile(N)),by=CROP]
-  
+
+  "Distribution of number of farms per cell" = attr(YIELD_QUANTILE,"cascade_source_stats")
+
 )
 
 
 
-# [TABLE_I_WITH_QUANTILES] ----
+## [TABLE_I_WITH_QUANTILES] ----
 #'------------------------------------------------------------------------------
 
 tmp1 = merge(
@@ -561,7 +505,6 @@ tmp1 = merge(
   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
   all.x=T,by=c("ID","YEAR")
 )
-
 
 tmp2 = merge(
   tmp1,
@@ -573,63 +516,63 @@ tmp2 = merge(
 
 
 tmp3 = rbindlist(use.names = T,list(
-  
+
   tmp2[!is.na(N)],
-  
+
   merge(
     tmp2[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
     YIELD_QUANTILE[source=="YEAR-NUTS0-ORGANIC",.(YEAR,CROP,NUTS0,ORGANIC,N,YIELD.q33,YIELD.q66,source)],
     all.x=T,
     by=c("YEAR","CROP","NUTS0","ORGANIC")
   )
-  
-  
+
+
 ))
 
 
 tmp4 = rbindlist(use.names = T,list(
-  
+
   tmp3[!is.na(N)],
-  
+
   merge(
     tmp3[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
     YIELD_QUANTILE[source=="NUTS0-ORGANIC",.(CROP,NUTS0,ORGANIC,N,YIELD.q33,YIELD.q66,source)],
     all.x=T,
     by=c("CROP","NUTS0","ORGANIC")
   )
-  
-  
+
+
 ))
 
 
 
 tmp5 = rbindlist(use.names = T,list(
-  
+
   tmp4[!is.na(N)],
-  
+
   merge(
     tmp4[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
     YIELD_QUANTILE[source=="NUTS0",.(CROP,NUTS0,N,YIELD.q33,YIELD.q66,source)],
     all.x=T,
     by=c("CROP","NUTS0")
   )
-  
-  
+
+
 ))
 
 
 tmp6 = rbindlist(use.names = T,list(
-  
+
   tmp5[!is.na(N)],
-  
+
   merge(
     tmp5[is.na(N),-c("N","YIELD.q33","YIELD.q66","source")],
     YIELD_QUANTILE[source=="EU",.(CROP,N,YIELD.q33,YIELD.q66,source)],
     all.x=T,
     by=c("CROP")
   )
-  
-  
+
+
 ))
 
 
@@ -641,7 +584,7 @@ EXCEL.list[["TABLE_I_WITH_QUANTILES"]] = list(
 tmp6[,YIELD.q:=ifelse(YIELD<YIELD.q33,"Q0-Q33",ifelse(YIELD<=YIELD.q66,"Q33-Q66","Q66-Q100"))]
 
 
-EXCEL.list[["TABLE_I_WITH_QUANTILES"]][["Number of observations according to the quantile they are"]] = 
+EXCEL.list[["TABLE_I_WITH_QUANTILES"]][["Number of observations according to the quantile they are"]] =
   dcast(
     tmp6,
     CROP~YIELD.q,
@@ -667,19 +610,19 @@ kable_print(
 
 
 
-# [PRIOR_DATA] ----
+## [PRIOR_DATA] ----
 #'------------------------------------------------------------------------------
 #' The main data table we will use for the prior calculation
 
 tmp1 = merge(
-  
+
   TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
               .(ID,YEAR,cost_category,cost=value.crop)],
-  
+
   TABLE_I_WITH_QUANTILES[,.(TO=sum(TO)),by=.(ID,YEAR)],
-  
- by=c("ID","YEAR"), all.x=T
-  
+
+  by=c("ID","YEAR"), all.x=T
+
 )
 
 tmp1[,cost.perc:=cost/TO]
@@ -692,7 +635,7 @@ tmp2=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
 
 tmp2 = merge(
   tmp2,
-  TABLE_AB[,.(ID,YEAR,NUTS0,TF14,ORGANIC,w=SYS02)],
+  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
   all.x=T,by=c("ID","YEAR")
 )
 
@@ -700,13 +643,34 @@ tmp2 = merge(
 #Bring together the crops
 tmp3 = merge(
   TABLE_I_WITH_QUANTILES[,.(ID,YEAR,CROP)],
-  tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , TF14, ORGANIC ,       w)],
+  tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, ORGANIC ,       w)],
   by=c("ID","YEAR"),
   allow.cartesian = T
 )
-  
-#Compute the weigthed average theta coefficient
-PRIOR_DATA = tmp3[,.(cost.perc.w=weighted.mean(cost.perc,w),N=.N),by=.(NUTS0,TF14,ORGANIC,CROP,cost_category)]
+
+#Compute the weighted average theta coefficient
+# Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
+
+tmp4=cascaded_aggregation(
+  cascade_dt = tmp3,
+  cascade_value_col = "cost.perc",
+  cascade_function = "weighted.mean",
+  cascade_weight_col = "w",
+  cascade_threshold_N = 5,
+  cascade_hierarchy = list(
+    c("YEAR","NUTS0","NUTS2","TF14","ORGANIC","CROP","cost_category"),
+    c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
+    c("YEAR","NUTS0","TF14","CROP","cost_category"),
+    c("YEAR","NUTS0","CROP","cost_category")
+  ),
+  verbose = T
+)
+
+
+
+
+
+
 
 
 
@@ -768,7 +732,7 @@ message("Copying table H ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS"),
   to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS")
-) 
+)
 
 
 
@@ -777,7 +741,7 @@ message("Copying table M ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_M.RDS"),
   to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS")
-) 
+)
 
 
 
