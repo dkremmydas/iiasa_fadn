@@ -61,10 +61,60 @@ CONFIG = list(
 
   #Costs groups in relation to allocation to crop/livestock sector
   costs_groups = list(
-    costs_crop_spec= c("IPROT_V","ICRPOTH_V","IFERT_V","ISEDFPR_V","ISEDPUR_V"),
+    costs_crop_spec= c("IPROT_V","ICRPOTH_V","IFERT_V","ISED_V"),
     costs_lvst_spec = c("ILOTH_VET_V","ILVOTH_V","IVET_V","IPLTRFEDFPR_V","IPIGFEDFPR_V","ILVFEDFPR_V","IPLTRFEDPUR_V","IPIGFEDPUR_V","IGRFEDCRSPUR_V","IGRFEDCNCTRPUR_V"),
     costs_to_allocate = c("ICNTR_V","IFULS_V","IELE_V","IHFULS_V","IWATR_V","LABOR_VALUE")
   ),
+  
+  #Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
+  costs_to_crops = list(
+    "ICNTR_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG"
+    "IELE_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+               "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+               "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+               "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "IFULS_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "LABOR_VALUE"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                    "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                    "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                    "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "ICRPOTH_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                  "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                  "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                  "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "IFERT_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "IPROT_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "IWATR_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "ISED_V"=c("CARALNDSED","CARAOTH","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                  "CHEMP","CLEG","CMEDIC","CMZ","COAT","CPEA","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                  "CWHTD","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CRICE",
+                  "CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG","CNUT",,"CCITRFRUT","CFRUTTRPL"
+                                                                            #       "CAPL","CBERRY","CNURS","CPEACH","CPEAR","CWINE","CGRPTAB",
+                                                                            #        "COLV","COLVOIL",
+    "IHFULS_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                 "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                 "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                 "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG")  #remove "CFLND","CRG","CGRSXRG",
+    
+  ),
+  
+  #Where to save the gdx file that contains the input data
+  hpd_input_data_gdx = "hpd_input_data.gdx",
 
   #Where to save a report file of this step
   report_file="_report.xlsx"
@@ -532,18 +582,44 @@ kable_print(
 
 
 
-## [PRIOR_DATA] ----
+## [FARM_COSTS] ----
+#'------------------------------------------------------------------------------
+#' Farm COSTS
+#' 
+
+FARM_COSTS = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
+                         .(ID,YEAR,cost_category,cost=value.crop)]
+
+
+
+
+
+## [FARM_ΤΟ] ----
+#'------------------------------------------------------------------------------
+#' Farm TO depends on the cost category we are referring 
+#' 
+
+tmp1 = list()
+
+for(cost in names(CONFIG$costs_to_crops)) {
+
+  tmp1[[cost]] = TABLE_I[CROP%in%CONFIG$costs_to_crops[[cost]],.(TO=sum(TO)),by=.(ID,YEAR)][,cost_category:=cost]
+
+}
+
+FARM_TO = rbindlist(tmp1)
+
+
+
+
+## [PRIOR_DATA_ifmcap] The ifmcap approach ----
 #'------------------------------------------------------------------------------
 #' The main data table we will use for the prior calculation
 
 tmp1 = merge(
-
-  TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
-              .(ID,YEAR,cost_category,cost=value.crop)],
-
-  TABLE_I_WITH_QUANTILES[,.(TO=sum(TO)),by=.(ID,YEAR)],
-
-  by=c("ID","YEAR"), all.x=T
+  FARM_COSTS,
+  FARM_TO,
+  by=c("ID","YEAR","cost_category"), all.x=T
 
 )
 
@@ -573,12 +649,12 @@ tmp3 = merge(
 #Compute the weighted average theta coefficient
 # Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
 
-tmp4=cascaded_aggregation(
+PRIOR_DATA_ifmcap=cascaded_aggregation(
   cascade_dt = tmp3,
   cascade_value_col = "cost.perc",
   cascade_function = "weighted.mean",
   cascade_weight_col = "w",
-  cascade_threshold_N = 5,
+  cascade_threshold_N = 3,
   cascade_hierarchy = list(
     c("YEAR","NUTS0","NUTS2","TF14","ORGANIC","CROP","cost_category"),
     c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
@@ -601,6 +677,191 @@ tmp4=cascaded_aggregation(
 #'------------------------------------------------------------------------------
 
 
+## Sets ----
+#'------------------------------------------------------------------------------
+
+
+### 'year' ----
+#'------------------------------------------------------------------------------
+#'years 
+
+GDX.list[["year"]] = list(
+  domains = c("year"),
+  ts =  paste0("years"),
+  data = unique(TABLE_AB[,.(YEAR)])
+)
+
+
+
+### 'f' ----
+#'------------------------------------------------------------------------------
+#'farms 
+
+GDX.list[["f"]] = list(
+  domains = c("f"),
+  ts =  paste0("farms"),
+  data = unique(TABLE_AB[,.(ID)])
+)
+
+
+
+
+### 'k' ----
+#'------------------------------------------------------------------------------ 
+#' input categories including value added
+
+GDX.list[["k"]] = list(
+  domains = c("k"),
+  ts =  paste0("farms"),
+  data = unique(TABLE_AB[,.(ID)])
+)
+
+
+
+### 'i' ----
+#'------------------------------------------------------------------------------ 
+#' production activities
+
+GDX.list[["k"]] = list(
+  domains = c("k"),
+  ts =  paste0("farms"),
+  data = data.table(k=names(CONFIG$costs_to_crops))
+)
+
+
+
+### 'year_f' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year
+
+GDX.list[["year_f"]] = list(
+  domains = c("year","f"),
+  ts =  paste0("farm to years"),
+  data = TABLE_AB[,.(YEAR,ID)]
+)
+
+
+### 'year_f_organic' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year to organic status
+
+GDX.list[["year_f_organic"]] = list(
+  domains = c("year","f","ORGANIC"),
+  ts =  paste0("farm to years to ORGANIC status"),
+  data = TABLE_AB[,.(YEAR,ID,ORGANIC)]
+)
+
+
+### 'year_f_tf14' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year to tf14
+
+GDX.list[["year_f_tf14"]] = list(
+  domains = c("year","f","TF14"),
+  ts =  paste0("farm to years to TF14"),
+  data = TABLE_AB[,.(YEAR,ID,TF14)]
+)
+
+
+### 'year_f_nuts2' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year to tf14
+
+GDX.list[["year_f_nuts2"]] = list(
+  domains = c("year","f","NUTS2"),
+  ts =  paste0("farm to years to NUTS2"),
+  data = TABLE_AB[,.(YEAR,ID,NUTS2)]
+)
+
+
+### 'year_f_i' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year to activity
+
+GDX.list[["year_f_i"]] = list(
+  domains = c("year","f","i"),
+  ts =  paste0("farm to years to activity"),
+  data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP)]
+)
+
+
+
+
+## Parameters ----
+#'------------------------------------------------------------------------------
+
+
+
+### 'y(year,f,i)' ----
+#'------------------------------------------------------------------------------ 
+#' output value of activity i on farm f
+
+GDX.list[["y"]] = list(
+  domains = c("year","f","i"),
+  ts =  paste0("output value of activity i on farm f"),
+  data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP,TO)]
+)
+
+
+
+
+### 'c(year,f,k)' ----
+#'------------------------------------------------------------------------------ 
+#' observed farm-level cost for input category k
+
+
+GDX.list[["c"]] = list(
+  domains = c("year","f","k"),
+  ts =  paste0("observed farm-level cost for input category k"),
+  data = FARM_COSTS[,.(YEAR,ID,cost_category,cost)]
+)
+
+
+
+### 'beta0(year,k,i)' ----
+#'------------------------------------------------------------------------------ 
+#' prior mean of input-output coefficient
+
+GDX.list[["beta0"]] = list(
+  domains = c("year","k","i"),
+  ts =  paste0("observed farm-level cost for input category k"),
+  data = PRIOR_DATA_ifmcap[,.(YEAR,cost_category,CROP,weighted.mean)]
+)
+
+
+
+### 'sd0(year,k,i)' ----
+#'------------------------------------------------------------------------------ 
+#' prior standard deviation of coefficient
+
+
+
+
+
+### 'w(year,f)' ----
+#'------------------------------------------------------------------------------ 
+#' farm sampling weight
+
+
+GDX.list[["w"]] = list(
+  domains = c("year","f"),
+  ts =  paste0("farm sampling weight"),
+  data = TABLE_AB[,.(YEAR,ID,SYS02)]
+)
+
+
+
+
+### 'actlvl(year,f,i)' ----
+#'------------------------------------------------------------------------------ 
+#' observed activity level (ha, head, etc.) for unit cost recovery
+
+GDX.list[["actlvl"]] = list(
+  domains = c("year","f","i"),
+  ts =  paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
+  data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP,A)]
+)
+
 
 
 
@@ -610,64 +871,7 @@ tmp4=cascaded_aggregation(
 # Save data ----
 #'------------------------------------------------------------------------------
 
-
-
-
-saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
-
-
-#table A+B
-message("Copying table A+B ... ")
-file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_A.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_A.RDS")
-)
-
-
-#table C
-message("Copying table C ... ")
-file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_C.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS")
-)
-
-
-#table D
-message("Copying table D ... ")
-file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_D.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS")
-)
-
-
-
-#table SE
-message("Copying table SE ... ")
-file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS")
-)
-
-
-#table H
-message("Copying table H ... ")
-file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS")
-)
-
-
-
-#table M
-message("Copying table M ... ")
-file.copy(
-  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_M.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS")
-)
-
-
-
-
+save_to_gdx(GDX.list,file.path(CONFIG$database_dir,CONFIG$save_folder,CONFIG$hpd_input_data_gdx))
 
 save_to_excel(EXCEL.list,file.path(CONFIG$database_dir,CONFIG$save_folder,"_report.xlsx"))
 
