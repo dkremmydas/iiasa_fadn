@@ -508,81 +508,15 @@ EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark
 
 
 
-# Calculate priors ----
+# IFMCAP approach ----
 #'------------------------------------------------------------------------------
 
 
-
-## [YIELD_QUANTILE] ----
-#'------------------------------------------------------------------------------
-#' The quantile of yields for each crop
-
-tmp1 = merge(
-  TABLE_I[,.(ID,YEAR,CROP,YIELD)],
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
-  all.x=T,by=c("ID","YEAR")
-)
-
-
-YIELD_QUANTILE = cascaded_aggregation(
-  cascade_dt = tmp1,
-  cascade_functions = "quantile",
-  cascade_value_col = "YIELD",
-  cascade_threshold_N = 5,
-  cascade_quantile_prob = c(0.33,0.66),
-  cascade_hierarchy = list(
-    c("YEAR","NUTS0","NUTS2","ORGANIC","CROP"),
-    c("YEAR","NUTS0","ORGANIC","CROP"),
-    c("NUTS0","ORGANIC","CROP"),
-    c("NUTS0","CROP")
-  ),
-  verbose = T
-)
-
-EXCEL.list[["YIELD_QUANTILE"]] = list(
-
-  "Distribution of number of farms per cell" = attr(YIELD_QUANTILE,"cascade_source_stats")
-
-)
-
-
-
-## [TABLE_I_WITH_QUANTILES] ----
+## Prepare data  ----
 #'------------------------------------------------------------------------------
 
-tmp1 = merge(
-  TABLE_I[,.(ID,YEAR,CROP,YIELD)],
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
-  all.x=T,by=c("ID","YEAR")
-)
 
-tmp2 = merge(
-  tmp1,
-  YIELD_QUANTILE,
-  all.x=T,
-  by=c("YEAR","CROP","NUTS0","NUTS2","ORGANIC")
-)
-
-tmp2[,YIELD.q:=ifelse(YIELD<q33,"Q0-Q33",ifelse(YIELD<=q66,"Q33-Q66","Q66-Q100"))]
-
-
-TABLE_I_WITH_QUANTILES = merge(
-  TABLE_I,
-  tmp2[,.(ID,YEAR,CROP,YIELD.q)],
-  all.x=T,
-  by=c("ID","YEAR","CROP")
-)
-
-
-kable_print(
-  caption = "CHECK: Number of NA Yield.q (should be zero)",
-  TABLE_I_WITH_QUANTILES[is.na(YIELD.q)]
-)
-
-
-
-
-## [FARM_COSTS] ----
+### [FARM_COSTS] ----
 #'------------------------------------------------------------------------------
 #' Farm COSTS
 #' 
@@ -594,7 +528,7 @@ FARM_COSTS = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,
 
 
 
-## [FARM_ΤΟ] ----
+### [FARM_ΤΟ] ----
 #'------------------------------------------------------------------------------
 #' Farm TO depends on the cost category we are referring 
 #' 
@@ -602,9 +536,9 @@ FARM_COSTS = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,
 tmp1 = list()
 
 for(cost in names(CONFIG$costs_to_crops)) {
-
+  
   tmp1[[cost]] = TABLE_I[CROP%in%CONFIG$costs_to_crops[[cost]],.(TO=sum(TO)),by=.(ID,YEAR)][,cost_category:=cost]
-
+  
 }
 
 FARM_TO = rbindlist(tmp1)
@@ -612,15 +546,17 @@ FARM_TO = rbindlist(tmp1)
 
 
 
-## [PRIOR_DATA_ifmcap] The ifmcap approach ----
+
+### [RHO_DATA] ----
 #'------------------------------------------------------------------------------
-#' The main data table we will use for the prior calculation
+#' The rho = [cost per category] / [total output of relevant production]
+#' 
 
 tmp1 = merge(
   FARM_COSTS,
   FARM_TO,
-  by=c("ID","YEAR","cost_category"), all.x=T
-
+  by=c("ID","YEAR","cost_category")
+  
 )
 
 tmp1[,cost.perc:=cost/TO]
@@ -629,10 +565,19 @@ tmp1[,cost.perc:=cost/TO]
 #exclude all farms-years that have at least one cot category > TO
 id_year_exclude = unique(tmp1[cost>TO,.(ID_YEAR = paste0(ID,"_",YEAR))])
 
-tmp2=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
+RHO_DATA=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
+
+
+
+
+
+### [THETA_PRIOR] The prior input output coefficient ----
+#'------------------------------------------------------------------------------
+#' The main data table we will use for the prior calculation
+
 
 tmp2 = merge(
-  tmp2,
+  RHO_DATA,
   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
   all.x=T,by=c("ID","YEAR")
 )
@@ -640,8 +585,8 @@ tmp2 = merge(
 
 #Bring together the crops
 tmp3 = merge(
-  TABLE_I_WITH_QUANTILES[,.(ID,YEAR,CROP)],
-  tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, ORGANIC ,       w)],
+  TABLE_I[,.(ID,YEAR,CROP)],
+  tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, w)],
   by=c("ID","YEAR"),
   allow.cartesian = T
 )
@@ -649,14 +594,13 @@ tmp3 = merge(
 #Compute the weighted average theta coefficient
 # Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
 
-PRIOR_DATA_ifmcap=cascaded_aggregation(
+THETA_PRIOR=cascaded_aggregation(
   cascade_dt = tmp3,
   cascade_value_col = "cost.perc",
   cascade_function = "weighted.mean",
   cascade_weight_col = "w",
   cascade_threshold_N = 3,
   cascade_hierarchy = list(
-    c("YEAR","NUTS0","NUTS2","TF14","ORGANIC","CROP","cost_category"),
     c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
     c("YEAR","NUTS0","TF14","CROP","cost_category"),
     c("YEAR","NUTS0","CROP","cost_category")
@@ -666,22 +610,32 @@ PRIOR_DATA_ifmcap=cascaded_aggregation(
 
 
 
+### [THETA_SD] The prior input output coefficient ----
+#'------------------------------------------------------------------------------
+#' The main data table we will use for the prior calculation
+
+
+tmp1 = merge(
+  merge(
+    RHO_DATA[,.(ID,YEAR,cost_category,rho=cost.perc)],
+    TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14)],
+    by=c("ID","YEAR")
+  ),
+  THETA_PRIOR[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_prior=weighted.mean)],
+  by=c("YEAR","NUTS0","NUTS2","TF14","cost_category")
+)
 
 
 
-
-
-
-
-# Prepare data for HPD of cost allocation ----
+## HPD data ----
 #'------------------------------------------------------------------------------
 
 
-## Sets ----
+### Sets ----
 #'------------------------------------------------------------------------------
 
 
-### 'year' ----
+#### 'year' ----
 #'------------------------------------------------------------------------------
 #'years 
 
@@ -693,7 +647,7 @@ GDX.list[["year"]] = list(
 
 
 
-### 'f' ----
+#### 'f' ----
 #'------------------------------------------------------------------------------
 #'farms 
 
@@ -706,7 +660,7 @@ GDX.list[["f"]] = list(
 
 
 
-### 'k' ----
+#### 'k' ----
 #'------------------------------------------------------------------------------ 
 #' input categories including value added
 
@@ -718,7 +672,7 @@ GDX.list[["k"]] = list(
 
 
 
-### 'i' ----
+#### 'i' ----
 #'------------------------------------------------------------------------------ 
 #' production activities
 
@@ -730,7 +684,7 @@ GDX.list[["k"]] = list(
 
 
 
-### 'year_f' ----
+#### 'year_f' ----
 #'------------------------------------------------------------------------------ 
 #' farm to year
 
@@ -741,7 +695,7 @@ GDX.list[["year_f"]] = list(
 )
 
 
-### 'year_f_organic' ----
+#### 'year_f_organic' ----
 #'------------------------------------------------------------------------------ 
 #' farm to year to organic status
 
@@ -752,7 +706,7 @@ GDX.list[["year_f_organic"]] = list(
 )
 
 
-### 'year_f_tf14' ----
+#### 'year_f_tf14' ----
 #'------------------------------------------------------------------------------ 
 #' farm to year to tf14
 
@@ -763,7 +717,7 @@ GDX.list[["year_f_tf14"]] = list(
 )
 
 
-### 'year_f_nuts2' ----
+#### 'year_f_nuts2' ----
 #'------------------------------------------------------------------------------ 
 #' farm to year to tf14
 
@@ -774,7 +728,7 @@ GDX.list[["year_f_nuts2"]] = list(
 )
 
 
-### 'year_f_i' ----
+#### 'year_f_i' ----
 #'------------------------------------------------------------------------------ 
 #' farm to year to activity
 
@@ -787,12 +741,12 @@ GDX.list[["year_f_i"]] = list(
 
 
 
-## Parameters ----
+### Parameters ----
 #'------------------------------------------------------------------------------
 
 
 
-### 'y(year,f,i)' ----
+#### 'y(year,f,i)' ----
 #'------------------------------------------------------------------------------ 
 #' output value of activity i on farm f
 
@@ -805,7 +759,7 @@ GDX.list[["y"]] = list(
 
 
 
-### 'c(year,f,k)' ----
+#### 'c(year,f,k)' ----
 #'------------------------------------------------------------------------------ 
 #' observed farm-level cost for input category k
 
@@ -818,7 +772,7 @@ GDX.list[["c"]] = list(
 
 
 
-### 'beta0(year,k,i)' ----
+#### 'beta0(year,k,i)' ----
 #'------------------------------------------------------------------------------ 
 #' prior mean of input-output coefficient
 
@@ -830,7 +784,7 @@ GDX.list[["beta0"]] = list(
 
 
 
-### 'sd0(year,k,i)' ----
+#### 'sd0(year,k,i)' ----
 #'------------------------------------------------------------------------------ 
 #' prior standard deviation of coefficient
 
@@ -838,7 +792,7 @@ GDX.list[["beta0"]] = list(
 
 
 
-### 'w(year,f)' ----
+#### 'w(year,f)' ----
 #'------------------------------------------------------------------------------ 
 #' farm sampling weight
 
@@ -852,7 +806,7 @@ GDX.list[["w"]] = list(
 
 
 
-### 'actlvl(year,f,i)' ----
+#### 'actlvl(year,f,i)' ----
 #'------------------------------------------------------------------------------ 
 #' observed activity level (ha, head, etc.) for unit cost recovery
 
@@ -861,6 +815,151 @@ GDX.list[["actlvl"]] = list(
   ts =  paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
   data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP,A)]
 )
+
+
+
+
+
+
+
+
+#' # New Yield intensity approach approach ----
+#' #'------------------------------------------------------------------------------
+#' 
+#' 
+#' 
+#' 
+#' 
+#' ## [YIELD_QUANTILE] ----
+#' #'------------------------------------------------------------------------------
+#' #' The quantile of yields for each crop
+#' 
+#' tmp1 = merge(
+#'   TABLE_I[,.(ID,YEAR,CROP,YIELD)],
+#'   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
+#'   all.x=T,by=c("ID","YEAR")
+#' )
+#' 
+#' 
+#' YIELD_QUANTILE = cascaded_aggregation(
+#'   cascade_dt = tmp1,
+#'   cascade_functions = "quantile",
+#'   cascade_value_col = "YIELD",
+#'   cascade_threshold_N = 5,
+#'   cascade_quantile_prob = c(0.33,0.66),
+#'   cascade_hierarchy = list(
+#'     c("YEAR","NUTS0","NUTS2","ORGANIC","CROP"),
+#'     c("YEAR","NUTS0","ORGANIC","CROP"),
+#'     c("NUTS0","ORGANIC","CROP"),
+#'     c("NUTS0","CROP")
+#'   ),
+#'   verbose = T
+#' )
+#' 
+#' EXCEL.list[["YIELD_QUANTILE"]] = list(
+#' 
+#'   "Distribution of number of farms per cell" = attr(YIELD_QUANTILE,"cascade_source_stats")
+#' 
+#' )
+#' 
+#' 
+#' 
+#' ## [TABLE_I_WITH_QUANTILES] ----
+#' #'------------------------------------------------------------------------------
+#' 
+#' tmp1 = merge(
+#'   TABLE_I[,.(ID,YEAR,CROP,YIELD)],
+#'   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
+#'   all.x=T,by=c("ID","YEAR")
+#' )
+#' 
+#' tmp2 = merge(
+#'   tmp1,
+#'   YIELD_QUANTILE,
+#'   all.x=T,
+#'   by=c("YEAR","CROP","NUTS0","NUTS2","ORGANIC")
+#' )
+#' 
+#' tmp2[,YIELD.q:=ifelse(YIELD<q33,"Q0-Q33",ifelse(YIELD<=q66,"Q33-Q66","Q66-Q100"))]
+#' 
+#' 
+#' TABLE_I_WITH_QUANTILES = merge(
+#'   TABLE_I,
+#'   tmp2[,.(ID,YEAR,CROP,YIELD.q)],
+#'   all.x=T,
+#'   by=c("ID","YEAR","CROP")
+#' )
+#' 
+#' 
+#' kable_print(
+#'   caption = "CHECK: Number of NA Yield.q (should be zero)",
+#'   TABLE_I_WITH_QUANTILES[is.na(YIELD.q)]
+#' )
+#' 
+#' 
+#' 
+#' 
+#' 
+#' 
+#' 
+#' ## [PRIOR_DATA_ifmcap] The ifmcap approach ----
+#' #'------------------------------------------------------------------------------
+#' #' The main data table we will use for the prior calculation
+#' 
+#' tmp1 = merge(
+#'   FARM_COSTS,
+#'   FARM_TO,
+#'   by=c("ID","YEAR","cost_category"), all.x=T
+#' 
+#' )
+#' 
+#' tmp1[,cost.perc:=cost/TO]
+#' 
+#' 
+#' #exclude all farms-years that have at least one cot category > TO
+#' id_year_exclude = unique(tmp1[cost>TO,.(ID_YEAR = paste0(ID,"_",YEAR))])
+#' 
+#' tmp2=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
+#' 
+#' tmp2 = merge(
+#'   tmp2,
+#'   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
+#'   all.x=T,by=c("ID","YEAR")
+#' )
+#' 
+#' 
+#' #Bring together the crops
+#' tmp3 = merge(
+#'   TABLE_I_WITH_QUANTILES[,.(ID,YEAR,CROP)],
+#'   tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, ORGANIC ,       w)],
+#'   by=c("ID","YEAR"),
+#'   allow.cartesian = T
+#' )
+#' 
+#' #Compute the weighted average theta coefficient
+#' # Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
+#' 
+#' PRIOR_DATA_ifmcap=cascaded_aggregation(
+#'   cascade_dt = tmp3,
+#'   cascade_value_col = "cost.perc",
+#'   cascade_function = "weighted.mean",
+#'   cascade_weight_col = "w",
+#'   cascade_threshold_N = 3,
+#'   cascade_hierarchy = list(
+#'     c("YEAR","NUTS0","NUTS2","TF14","ORGANIC","CROP","cost_category"),
+#'     c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
+#'     c("YEAR","NUTS0","TF14","CROP","cost_category"),
+#'     c("YEAR","NUTS0","CROP","cost_category")
+#'   ),
+#'   verbose = T
+#' )
+#' 
+#' 
+#' 
+#' 
+
+
+
 
 
 

@@ -46,7 +46,6 @@ library(ggplot2)
 
 
 
-
 #Add data to save to the debug excel here
 #
 # Examples:
@@ -201,6 +200,9 @@ EXCEL.list[["Statistics of missing values"]][["Number of cases with NA values (p
 #'------------------------------------------------------------------------------
 
 message("Reading CAPRI t-series data")
+
+library(gdxrrw)
+igdx(CONFIG$gams_executable)
 
 tmp1 = read_from_many_gdxs(
   symbol = "DATA",

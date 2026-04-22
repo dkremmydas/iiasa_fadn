@@ -245,7 +245,7 @@ tmp1 <- merge(
     IPROT_V +
     IMAN_V +
     IFERT_V +
-    ISEDPUR_V +
+    ISED_V +
     ICAR_V +
     IFULS_V +
     IUPKP_V +
