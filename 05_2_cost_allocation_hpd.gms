@@ -29,20 +29,56 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  Defining which NUTS2 region(s) to run
 
 * NUTS2, NUTS3
-$  SET RUN_NUTS2 "EL62"
+$  SET RUN_NUTS0 "EL"
 
 $  SET RUN_TF14  "15"
+
+$  SET RUN_YEAR  2020
+
+$  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
 
 
 $ENDIF.controlled
 
 
+$GDXIN "%HPD_DATA_GDX%"
 
 Sets
+    year /%RUN_YEAR%/
+
     f   farms
-    k   input categories including value added
+$   LOAD f < year_f
+
+    k   input categories including value added\
+$   LOAD k
+
     i   production activities
+$   LOAD i
+
+    nuts0
+$   LOAD nuts0
+
+    nuts2
+$   LOAD nuts2
+
+    year_nuts0_nuts2(year,nuts0,nuts2)
+$   LOAD year_nuts0_nuts2
+
+
+    f_nuts2(f,nuts2)
+$   LOAD f_nuts2 < year_f_nuts2
+
+
 ;
+
+    nuts0_nuts2(nuts0,nuts2)
+    nuts0_nuts2(nuts0,nuts2)$SUM[ =
+
+
+
+display nuts0_nuts2;
+
+$STOP
 
 Alias (i,j);
 

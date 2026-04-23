@@ -323,7 +323,7 @@ message("Loaded TABLE_D with ", nrow(TABLE_D), " rows and ", ncol(TABLE_D), " co
 ## [TABLE_H] ----
 #'-------------------------------------------------------------------
 #' Table H, Inputs
-#'
+#' We merge the seed (purchased and produced) into a single one
 
 
 #A. Define columns to load
@@ -368,6 +368,9 @@ close(pb)
 
 #C. Combine
 TABLE_H <- rbindlist(tmp1, use.names = TRUE, fill = TRUE)
+
+TABLE_H[,ISED_V:=ISEDFPR_V + ISEDPUR_V]
+
 
 EXCEL.list[["Missing columns"]][["Table H"]] = data.table(MISSING = setdiff(cols.to.load, names(TABLE_H)))
 

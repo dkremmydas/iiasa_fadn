@@ -603,7 +603,8 @@ THETA_PRIOR=cascaded_aggregation(
   cascade_hierarchy = list(
     c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
     c("YEAR","NUTS0","TF14","CROP","cost_category"),
-    c("YEAR","NUTS0","CROP","cost_category")
+    c("YEAR","NUTS0","CROP","cost_category"),
+    c("NUTS0","CROP","cost_category")
   ),
   verbose = T
 )
@@ -615,15 +616,33 @@ THETA_PRIOR=cascaded_aggregation(
 #' The main data table we will use for the prior calculation
 
 
+#Create the dt that was used to get the mean
 tmp1 = merge(
-  merge(
-    RHO_DATA[,.(ID,YEAR,cost_category,rho=cost.perc)],
-    TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14)],
-    by=c("ID","YEAR")
-  ),
-  THETA_PRIOR[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_prior=weighted.mean)],
-  by=c("YEAR","NUTS0","NUTS2","TF14","cost_category")
+  RHO_DATA,
+  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
+  all.x=T,by=c("ID","YEAR")
 )
+
+tmp2 = merge(
+  TABLE_I[,.(ID,YEAR,CROP)],
+  tmp1[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, w)],
+  by=c("ID","YEAR"),
+  allow.cartesian = T
+)
+
+#add the theta prior
+tmp3 = merge(
+  tmp2,
+  THETA_PRIOR[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_prior=weighted.mean)],
+  by=c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category")
+)
+
+
+#estimate the sd
+tmp4 = tmp3[,.(theta_prior=head(theta_prior,1),theta_var=sum(w*(cost.perc-theta_prior)^2)/(sum(w)-1)),by=c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category")]
+tmp4[,theta_sd := sqrt(theta_var)]
+
+THETA_SD = tmp4[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_sd)]
 
 
 
@@ -666,8 +685,8 @@ GDX.list[["f"]] = list(
 
 GDX.list[["k"]] = list(
   domains = c("k"),
-  ts =  paste0("farms"),
-  data = unique(TABLE_AB[,.(ID)])
+  ts =  paste0("input categories including value added"),
+  data = data.table(k=names(CONFIG$costs_to_crops))
 )
 
 
@@ -676,10 +695,10 @@ GDX.list[["k"]] = list(
 #'------------------------------------------------------------------------------ 
 #' production activities
 
-GDX.list[["k"]] = list(
-  domains = c("k"),
-  ts =  paste0("farms"),
-  data = data.table(k=names(CONFIG$costs_to_crops))
+GDX.list[["i"]] = list(
+  domains = c("i"),
+  ts =  paste0("production activities"),
+  data = unique(THETA_PRIOR[,.(CROP)])
 )
 
 
@@ -735,9 +754,54 @@ GDX.list[["year_f_nuts2"]] = list(
 GDX.list[["year_f_i"]] = list(
   domains = c("year","f","i"),
   ts =  paste0("farm to years to activity"),
-  data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP)]
+  data = TABLE_I[,.(YEAR,ID,CROP)]
 )
 
+
+
+#### 'year_nuts0_nuts2' ----
+#'------------------------------------------------------------------------------ 
+#' year and nuts0 to nuts2 
+
+GDX.list[["year_nuts0_nuts2"]] = list(
+  domains = c("year","nuts0","nuts2"),
+  ts =  paste0("farm to years to NUTS2"),
+  data = unique(TABLE_AB[,.(YEAR,NUTS0,NUTS2)])
+)
+
+
+#### 'nuts0' ----
+#'------------------------------------------------------------------------------ 
+#' nuts0
+
+GDX.list[["nuts0"]] = list(
+  domains = c("nuts0"),
+  ts =  paste0("NUTS0"),
+  data = unique(TABLE_AB[,.(NUTS0)])
+)
+
+
+#### 'nuts2' ----
+#'------------------------------------------------------------------------------ 
+#' nuts2
+
+GDX.list[["nuts2"]] = list(
+  domains = c("nuts2"),
+  ts =  paste0("NUTS2"),
+  data = unique(TABLE_AB[,.(NUTS2)])
+)
+
+
+
+#### 'tf14' ----
+#'------------------------------------------------------------------------------ 
+#' tf14
+
+GDX.list[["tf14"]] = list(
+  domains = c("tf14"),
+  ts =  paste0("TF14"),
+  data = unique(TABLE_AB[,.(TF14)])
+)
 
 
 
@@ -753,7 +817,7 @@ GDX.list[["year_f_i"]] = list(
 GDX.list[["y"]] = list(
   domains = c("year","f","i"),
   ts =  paste0("output value of activity i on farm f"),
-  data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP,TO)]
+  data = TABLE_I[,.(YEAR,ID,CROP,TO)]
 )
 
 
@@ -777,9 +841,9 @@ GDX.list[["c"]] = list(
 #' prior mean of input-output coefficient
 
 GDX.list[["beta0"]] = list(
-  domains = c("year","k","i"),
-  ts =  paste0("observed farm-level cost for input category k"),
-  data = PRIOR_DATA_ifmcap[,.(YEAR,cost_category,CROP,weighted.mean)]
+  domains = c("year","nuts2","tf14","k","i"),
+  ts =  paste0("the theta prior"),
+  data = THETA_PRIOR[,.(YEAR,NUTS2,TF14,cost_category,CROP,`weighted.mean`)]
 )
 
 
@@ -788,7 +852,11 @@ GDX.list[["beta0"]] = list(
 #'------------------------------------------------------------------------------ 
 #' prior standard deviation of coefficient
 
-
+GDX.list[["sd0"]] = list(
+  domains = c("year","nuts2","tf14","k","i"),
+  ts =  paste0("the standard deviation of the theta prior"),
+  data = THETA_SD[,.(YEAR,NUTS2,TF14,cost_category,CROP,theta_sd)]
+)
 
 
 
@@ -813,7 +881,7 @@ GDX.list[["w"]] = list(
 GDX.list[["actlvl"]] = list(
   domains = c("year","f","i"),
   ts =  paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
-  data = TABLE_I_WITH_QUANTILES[,.(YEAR,ID,CROP,A)]
+  data = TABLE_I[,.(YEAR,ID,CROP,A)]
 )
 
 
