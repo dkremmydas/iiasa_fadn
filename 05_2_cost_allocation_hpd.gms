@@ -26,16 +26,20 @@ $OFFTEXT
 
 $IFTHENI.controlled NOT %CONTROLLED% == "1"
 
-*  Defining which NUTS2 region(s) to run
+*  The script loops over all TF14-NUTS2 combinations for a NUTS0 and a YEAR
 
 * NUTS2, NUTS3
 $  SET RUN_NUTS0 "EL"
 
-$  SET RUN_TF14  "15"
-
 $  SET RUN_YEAR  2020
 
+$  SET RUN_NUTS2 "EL64"
+
+$  SET RUN_TF14  "15"
+
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
+
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.EL.gdx"
 
 
 $ENDIF.controlled
@@ -46,8 +50,72 @@ $GDXIN "%HPD_DATA_GDX%"
 Sets
     year /%RUN_YEAR%/
 
-    f   farms
-$   LOAD f < year_f
+    nuts0 /%RUN_NUTS0%/
+;
+
+
+*-------------------------------
+$ifThen.r NOT set RUN_NUTS2 AND not set RUN_TF14
+
+SETs
+    nuts2(*)
+
+    tf14
+$   LOAD tf14
+;
+
+$     onEmbeddedCode  Python:
+         input_file = r"%HPD_DATA_GDX%".replace("\\","/")
+         ws = GamsWorkspace()
+         dbin = ws.add_database_from_gdx(input_file)
+         year_nuts0_nuts2 = [ [rec.keys[0],rec.keys[1],rec.keys[2]] for rec in dbin["year_nuts0_nuts2"]  ]
+         year_f_nuts0 = [ [rec.keys[0],rec.keys[1],rec.keys[2]] for rec in dbin["year_f_nuts0"]  ]
+
+         nuts2 = [t[2] for t in year_nuts0_nuts2 if t[0]=='%RUN_YEAR%' and t[1]=='%RUN_NUTS0%']
+         f = [t[1] for t in year_f_nuts0 if t[0]=='%RUN_YEAR%' and t[2]=='%RUN_NUTS0%']
+
+         gams.set("nuts2",nuts2);
+         gams.set("f",f);
+$     offEmbeddedCode nuts2 f
+
+*In this case we are not debugging, so no need to show many things in the lst
+option limrow=0, limcol=0;
+option solprint=on;
+
+
+*----------------------------------------------
+$Else.r
+
+SETs
+    nuts2 /%RUN_NUTS2%/
+
+    tf14  /%RUN_TF14%/
+
+    f(*)   farms
+
+$     onEmbeddedCode  Python:
+         input_file = r"%HPD_DATA_GDX%".replace("\\","/")
+         ws = GamsWorkspace()
+         dbin = ws.add_database_from_gdx(input_file)
+         year_f_nuts2 = [ [rec.keys[0],rec.keys[1],rec.keys[2]] for rec in dbin["year_f_nuts0"]  ]
+
+         f = [t[1] for t in year_f_nuts2 if t[0]=='%RUN_YEAR%' and t[2]=='%RUN_NUTS2%']
+
+         gams.set("f",f);
+$     offEmbeddedCode f
+
+;
+
+$endif.r
+
+
+
+
+SET rf(f) 'the farms to run';
+
+
+SETS
+
 
     k   input categories including value added\
 $   LOAD k
@@ -55,32 +123,45 @@ $   LOAD k
     i   production activities
 $   LOAD i
 
-    nuts0
-$   LOAD nuts0
+    year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14)
+$   LOAD year_nuts0_nuts2_tf14
 
-    nuts2
-$   LOAD nuts2
+    year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)
+$   LOAD year_f_nuts0_nuts2_tf14
 
-    year_nuts0_nuts2(year,nuts0,nuts2)
-$   LOAD year_nuts0_nuts2
-
-
-    f_nuts2(f,nuts2)
-$   LOAD f_nuts2 < year_f_nuts2
+    year_f_nuts2(year,f,nuts2)
+$   LOAD year_f_nuts2
 
 
 ;
 
-    nuts0_nuts2(nuts0,nuts2)
-    nuts0_nuts2(nuts0,nuts2)$SUM[ =
 
 
+Parameters
+    y_file(year,f,i)          "output value of activity i on farm f"
+$   LOAD y_file=y
 
-display nuts0_nuts2;
+    c_file(year,f,k)          "observed farm-level cost for input category k"
+$   LOAD c_file=c
 
-$STOP
+    beta0_file(year,nuts2,tf14,k,i)      "prior mean of input-output coefficient"
+$   LOAD beta0_file=beta0
+
+    sd0_file(year,nuts2,tf14,k,i)        "prior standard deviation of coefficient"
+$   LOAD sd0_file=sd0
+
+    w_file(year,f)            "farm sampling weight"
+$   LOAD w_file=w
+
+    actlvl_file(year,f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
+$   LOAD actlvl_file=actlvl
+;
+
+
 
 Alias (i,j);
+
+
 
 * Example input categories:
 *   seed, nitf, plap, cspe, wgss, cntr, fuls, lvoth, lvet, valueAdded
@@ -88,22 +169,33 @@ Alias (i,j);
 Parameters
     y(f,i)          "output value of activity i on farm f"
     c(f,k)          "observed farm-level cost for input category k"
-    beta0(k,i)      "prior mean of input-output coefficient"
-    sd0(k,i)        "prior standard deviation of coefficient"
+    beta0(year,nuts2,tf14,k,i)      "prior mean of input-output coefficient"
+    beta0_cur(k,i)
+    sd0(year,nuts2,tf14,k,i)        "prior standard deviation of coefficient"
+    sd0_cur(k,i)
     w(f)            "farm sampling weight"
     actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
 ;
+
+    y(f,i) = SUM{year,y_file(year,f,i)};
+    c(f,k) = SUM{year,c_file(year,f,k)};
+    beta0(year,nuts2,tf14,k,i) = beta0_file(year,nuts2,tf14,k,i) ;
+    sd0(year,nuts2,tf14,k,i) =  sd0_file(year,nuts2,tf14,k,i);
+    w(f) = SUM{year,w_file(year,f) };
+    actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
 
 Scalar
     lambdaFit       "relative weight on data-fit term" /1/
     epsDiv          "small positive number to avoid division by zero" /1e-9/
 ;
 
+
 * ------------------------------------------------------------
-* Safety defaults (can be overwritten by data input)
+*   Safety defaults (can be overwritten by data input)
 * ------------------------------------------------------------
-w(f)$(w(f)=0) = 1;
-sd0(k,i)$(sd0(k,i)=0) = 1;
+    w(f)$(w(f)=0) = 1;
+    sd0(year,nuts2,tf14,k,i)$(sd0(year,nuts2,tf14,k,i)=0) = 1;
+
 
 * ------------------------------------------------------------
 * Variables
@@ -138,13 +230,13 @@ Equations
 
 * Equation (45): c_fk = sum_i y_fi * beta_ki + e_fk
 
-defCost(f,k)..
-    c(f,k) =E= sum(i, y(f,i)*beta(k,i)) + e(f,k);
+defCost(rf,k)..
+    c(rf,k) =E= sum(i, y(rf,i)*beta(k,i)) + e(rf,k);
 
 * Useful accounting identity for reported model outputs
 
-defChat(f,k)..
-    chat(f,k) =E= sum(i, y(f,i)*beta(k,i));
+defChat(rf,k)..
+    chat(rf,k) =E= sum(i, y(rf,i)*beta(k,i));
 
 * Equation (46): for each activity, all cost shares incl. value added sum to 1
 coeffSum(i)..
@@ -152,19 +244,19 @@ coeffSum(i)..
 
 * HPD / normal prior penalty: minimize squared normalized deviation from prior means
 objPrior..
-    zPrior =E= sum((k,i), sqr((beta(k,i) - beta0(k,i)) / (2*sd0(k,i) + epsDiv)));
+    zPrior =E= sum((k,i), sqr((beta(k,i) - beta0_cur(k,i)) / (2*sd0_cur(k,i) + epsDiv)));
 
 * Data fit penalty (weighted least squares on residuals)
 objFit..
-    zFit =E= sum((f,k), w(f)*sqr(e(f,k)));
+    zFit =E= sum((rf,k), w(rf)*sqr(e(rf,k)));
 
 objTotal..
     z =E= zPrior + lambdaFit*zFit;
 
 * Equation (47): unit input cost per activity level
 * xhat_fki = beta_ki * ( y_fi / activityLevel_fi )
-defUnitCost(f,k,i)$(actlvl(f,i) > 0)..
-    unitCost(f,k,i) =E= beta(k,i) * y(f,i) / actlvl(f,i);
+defUnitCost(rf,k,i)$(actlvl(rf,i) > 0)..
+    unitCost(rf,k,i) =E= beta(k,i) * y(rf,i) / actlvl(rf,i);
 
 Model HPD_InputAllocation /
     defCost,
@@ -177,23 +269,10 @@ Model HPD_InputAllocation /
 /;
 
 * ------------------------------------------------------------
-* Solver notes
-* ------------------------------------------------------------
-* The model is quadratic and smooth. QCP may work when the generated form is recognized
-* as convex by the solver. Otherwise use NLP. CONOPT/IPOPT are typical choices.
-* If you prefer, you can estimate beta first and compute correction afterwards in a
-* second step from saved beta.l values.
-
-option limrow=0, limcol=0;
-option solprint=on;
-
-solve HPD_InputAllocation using nlp minimizing z;
-
-* ------------------------------------------------------------
 * Reporting
 * ------------------------------------------------------------
 Parameters
-    reportBeta(k,i)          "estimated coefficients"
+    reportBeta(year,nuts0,nuts2,tf14,k,i)          "estimated coefficients"
     reportFarmFit(f,k)       "estimated category cost"
     reportResidual(f,k)      "residuals"
     reportUnitCost(f,k,i)    "unit input cost"
@@ -201,39 +280,60 @@ Parameters
     reportUnitCostCorr(f,k,i) "corrected unit input cost"
 ;
 
-reportBeta(k,i)           = beta.l(k,i);
-reportFarmFit(f,k)        = chat.l(f,k);
-reportResidual(f,k)       = e.l(f,k);
-reportUnitCost(f,k,i)     = unitCost.l(f,k,i);
-reportBetaCorr(f,k,i)     = 0;
-reportUnitCostCorr(f,k,i) = 0;
+
+* ------------------------------------------------------------
+* Solver notes
+* ------------------------------------------------------------
+* The model is quadratic and smooth. QCP may work when the generated form is recognized
+* as convex by the solver. Otherwise use NLP. CONOPT/IPOPT are typical choices.
+* If you prefer, you can estimate beta first and compute correction afterwards in a
+* second step from saved beta.l values.
+
+
+LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
+
+
+
+    put_utility 'log' /
+        'Solving HPD_InputAllocation for year=' year.tl
+        ', nuts0=' nuts0.tl
+        ', nuts2=' nuts2.tl
+        ', tf14=' tf14.tl;
+
+
+
+    rf(f)$[year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)] = YES;
+    beta0_cur(k,i)   = beta0(year,nuts2,tf14,k,i);
+    sd0_cur(k,i) = sd0(year,nuts2,tf14,k,i);
+
+
+
+    solve HPD_InputAllocation using nlp minimizing z;
+
+    reportBeta(year,nuts0,nuts2,tf14,k,i)           = beta.l(k,i);
+    reportFarmFit(rf,k)        = chat.l(rf,k);
+    reportResidual(rf,k)       = e.l(rf,k);
+    reportUnitCost(rf,k,i)     = unitCost.l(rf,k,i);
+    reportBetaCorr(rf,k,i)     = 0;
+    reportUnitCostCorr(rf,k,i) = 0;
 
 * Recommended robust correction after estimation using beta.l
-reportBetaCorr(f,k,i)$((sum(j, y(f,j)*beta.l(k,j))) > 0) =
-    beta.l(k,i) * c(f,k) / (sum(j, y(f,j)*beta.l(k,j)) + epsDiv);
+  reportBetaCorr(rf,k,i)$((sum(j, y(rf,j)*beta.l(k,j))) > 0) =
+       beta.l(k,i) * c(rf,k) / (sum(j, y(rf,j)*beta.l(k,j)) + epsDiv);
 
-reportUnitCostCorr(f,k,i)$(actlvl(f,i) > 0) =
-    reportBetaCorr(f,k,i) * y(f,i) / actlvl(f,i);
+  reportUnitCostCorr(rf,k,i)$(actlvl(rf,i) > 0) =
+    reportBetaCorr(rf,k,i) * y(rf,i) / actlvl(rf,i);
 
-Display reportBeta, reportFarmFit, reportResidual, reportUnitCost, reportBetaCorr, reportUnitCostCorr;
 
-* ------------------------------------------------------------
-* Skeleton for prior construction from farm ratios (Equations 50-51)
-* ------------------------------------------------------------
-$ontext
-To compute priors outside or before estimation:
 
-1. Build farm-level ratios for each relevant input category k:
-     ratio(f,k) = c(f,k) / relevantOutput(f,k)
+};
 
-2. Assign the same farm-level ratio to all relevant activities i for that category.
 
-3. Aggregate by the estimation subgroup (for example NUTS2 x TF14) with sampling weights:
-     beta0(k,i) = sum(f in subgroup, w(f)*ratio(f,k)) / sum(f in subgroup, w(f))
+* @ Exporting results to a gdx file (outside the LOOP)
+*----------------------------------------------------------------------------------------------------------
+EXECUTE_UNLOAD "%OUTPUT_GDX%",
+      reportBeta,reportFarmFit,reportResidual
+      reportUnitCost,reportBetaCorr,reportUnitCostCorr
+  ;
 
-4. Set sd0(k,i) from the weighted standard deviation of those farm-level ratios,
-   then use the HPD variance scaling described in the text through (2*sd0)^2.
 
-In practice, for categories such as seeds you would exclude permanent crops from the
-relevant activities if seeds are assumed zero there, exactly as described in the note.
-$offtext

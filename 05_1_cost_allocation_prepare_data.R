@@ -642,7 +642,12 @@ tmp3 = merge(
 tmp4 = tmp3[,.(theta_prior=head(theta_prior,1),theta_var=sum(w*(cost.perc-theta_prior)^2)/(sum(w)-1)),by=c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category")]
 tmp4[,theta_sd := sqrt(theta_var)]
 
-THETA_SD = tmp4[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_sd)]
+kable_print(
+  caption="CHECK: Number of records with NA sd (should be zero)",
+  tmp4[is.na(theta_sd),.N]
+)
+
+THETA_SD = tmp4[!is.na(theta_sd),.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_sd)]
 
 
 
@@ -702,6 +707,40 @@ GDX.list[["i"]] = list(
 )
 
 
+#### 'nuts0' ----
+#'------------------------------------------------------------------------------ 
+#' nuts0
+
+GDX.list[["nuts0"]] = list(
+  domains = c("nuts0"),
+  ts =  paste0("NUTS0"),
+  data = unique(TABLE_AB[,.(NUTS0)])
+)
+
+
+#### 'nuts2' ----
+#'------------------------------------------------------------------------------ 
+#' nuts2
+
+GDX.list[["nuts2"]] = list(
+  domains = c("nuts2"),
+  ts =  paste0("NUTS2"),
+  data = unique(TABLE_AB[,.(NUTS2)])
+)
+
+
+
+#### 'tf14' ----
+#'------------------------------------------------------------------------------ 
+#' tf14
+
+GDX.list[["tf14"]] = list(
+  domains = c("tf14"),
+  ts =  paste0("TF14"),
+  data = unique(TABLE_AB[,.(TF14)])
+)
+
+
 
 #### 'year_f' ----
 #'------------------------------------------------------------------------------ 
@@ -738,12 +777,23 @@ GDX.list[["year_f_tf14"]] = list(
 
 #### 'year_f_nuts2' ----
 #'------------------------------------------------------------------------------ 
-#' farm to year to tf14
+#' farm to year to nuts2
 
 GDX.list[["year_f_nuts2"]] = list(
   domains = c("year","f","NUTS2"),
   ts =  paste0("farm to years to NUTS2"),
   data = TABLE_AB[,.(YEAR,ID,NUTS2)]
+)
+
+
+#### 'year_f_nuts0' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year to nuts0
+
+GDX.list[["year_f_nuts0"]] = list(
+  domains = c("year","f","NUTS0"),
+  ts =  paste0("farm to years to NUTS0"),
+  data = TABLE_AB[,.(YEAR,ID,NUTS0)]
 )
 
 
@@ -761,7 +811,7 @@ GDX.list[["year_f_i"]] = list(
 
 #### 'year_nuts0_nuts2' ----
 #'------------------------------------------------------------------------------ 
-#' year and nuts0 to nuts2 
+#' year and nuts0 to nuts2
 
 GDX.list[["year_nuts0_nuts2"]] = list(
   domains = c("year","nuts0","nuts2"),
@@ -770,39 +820,28 @@ GDX.list[["year_nuts0_nuts2"]] = list(
 )
 
 
-#### 'nuts0' ----
+
+#### 'year_nuts0_nuts2_tf14' ----
 #'------------------------------------------------------------------------------ 
-#' nuts0
+#' year and nuts0 to nuts2 and tf14
 
-GDX.list[["nuts0"]] = list(
-  domains = c("nuts0"),
-  ts =  paste0("NUTS0"),
-  data = unique(TABLE_AB[,.(NUTS0)])
-)
-
-
-#### 'nuts2' ----
-#'------------------------------------------------------------------------------ 
-#' nuts2
-
-GDX.list[["nuts2"]] = list(
-  domains = c("nuts2"),
-  ts =  paste0("NUTS2"),
-  data = unique(TABLE_AB[,.(NUTS2)])
+GDX.list[["year_nuts0_nuts2_tf14"]] = list(
+  domains = c("year","nuts0","nuts2","tf14"),
+  ts =  paste0("farm to years to NUTS2"),
+  data = unique(TABLE_AB[,.(YEAR,NUTS0,NUTS2,TF14)])
 )
 
 
 
-#### 'tf14' ----
+#### 'year_f_nuts0_nuts2_tf14' ----
 #'------------------------------------------------------------------------------ 
-#' tf14
+#' year and nuts0 to nuts2 and tf14
 
-GDX.list[["tf14"]] = list(
-  domains = c("tf14"),
-  ts =  paste0("TF14"),
-  data = unique(TABLE_AB[,.(TF14)])
+GDX.list[["year_f_nuts0_nuts2_tf14"]] = list(
+  domains = c("year","f","nuts0","nuts2","tf14"),
+  ts =  paste0("farm to years to NUTS and TF14"),
+  data = unique(TABLE_AB[,.(YEAR,ID,NUTS0,NUTS2,TF14)])
 )
-
 
 
 ### Parameters ----
