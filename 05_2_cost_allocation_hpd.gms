@@ -35,7 +35,7 @@ $  SET RUN_YEAR  2020
 
 $  SET RUN_NUTS2 "EL64"
 
-$  SET RUN_TF14  "15"
+$  SET RUN_TF14  "16"
 
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
 
@@ -51,16 +51,16 @@ Sets
     year /%RUN_YEAR%/
 
     nuts0 /%RUN_NUTS0%/
+
+    f(*)   farms
 ;
 
 
 *-------------------------------
 $ifThen.r NOT set RUN_NUTS2 AND not set RUN_TF14
 
-SETs
-    nuts2(*)
-
-    tf14
+SETs nuts2(*)
+    tf14(*)
 $   LOAD tf14
 ;
 
@@ -80,31 +80,28 @@ $     offEmbeddedCode nuts2 f
 
 *In this case we are not debugging, so no need to show many things in the lst
 option limrow=0, limcol=0;
-option solprint=on;
+
 
 
 *----------------------------------------------
 $Else.r
 
-SETs
-    nuts2 /%RUN_NUTS2%/
-
-    tf14  /%RUN_TF14%/
-
-    f(*)   farms
+SET  nuts2 /%RUN_NUTS2%/;
+SET  tf14 /%RUN_TF14%/;
 
 $     onEmbeddedCode  Python:
          input_file = r"%HPD_DATA_GDX%".replace("\\","/")
          ws = GamsWorkspace()
          dbin = ws.add_database_from_gdx(input_file)
-         year_f_nuts2 = [ [rec.keys[0],rec.keys[1],rec.keys[2]] for rec in dbin["year_f_nuts0"]  ]
+         year_f_nuts2 = [ [rec.keys[0],rec.keys[1],rec.keys[2]] for rec in dbin["year_f_nuts2"]  ]
 
          f = [t[1] for t in year_f_nuts2 if t[0]=='%RUN_YEAR%' and t[2]=='%RUN_NUTS2%']
 
          gams.set("f",f);
 $     offEmbeddedCode f
 
-;
+
+option limrow=999, limcol=999;
 
 $endif.r
 
@@ -163,6 +160,7 @@ Alias (i,j);
 
 
 
+
 * Example input categories:
 *   seed, nitf, plap, cspe, wgss, cntr, fuls, lvoth, lvet, valueAdded
 
@@ -190,6 +188,8 @@ Scalar
 ;
 
 
+
+
 * ------------------------------------------------------------
 *   Safety defaults (can be overwritten by data input)
 * ------------------------------------------------------------
@@ -202,10 +202,10 @@ Scalar
 * ------------------------------------------------------------
 Positive Variables
     beta(k,i)       "estimated input-output coefficients"
-    chat(f,k)       "estimated farm-level cost by input category"
-    unitCost(f,k,i) "estimated input cost per activity level"
-    betaCorr(f,k,i) "post-correction coefficient, farm specific"
-    unitCostCorr(f,k,i) "corrected unit input cost per activity level"
+*    chat(f,k)       "estimated farm-level cost by input category"
+*    unitCost(f,k,i) "estimated input cost per activity level"
+*    betaCorr(f,k,i) "post-correction coefficient, farm specific"
+*    unitCostCorr(f,k,i) "corrected unit input cost per activity level"
 ;
 
 Variables
@@ -220,23 +220,21 @@ Variables
 * ------------------------------------------------------------
 Equations
     defCost(f,k)        "Leontief technology in value terms"
-    defChat(f,k)        "definition of estimated cost"
+*    defChat(f,k)        "definition of estimated cost"
     coeffSum(i)         "sum of coefficients equals 1 due to value-added residual"
     objPrior            "prior component of HPD objective"
     objFit              "data-fit component of HPD objective"
     objTotal            "total objective"
-    defUnitCost(f,k,i)  "recover unit input cost per activity level"
+*    defUnitCost(f,k,i)  "recover unit input cost per activity level"
 ;
 
 * Equation (45): c_fk = sum_i y_fi * beta_ki + e_fk
-
-defCost(rf,k)..
-    c(rf,k) =E= sum(i, y(rf,i)*beta(k,i)) + e(rf,k);
+defCost(rf,k)$[c(rf,k)]..
+    c(rf,k) =E= sum(i$[y(rf,i)], y(rf,i)*beta(k,i)) + e(rf,k);
 
 * Useful accounting identity for reported model outputs
-
-defChat(rf,k)..
-    chat(rf,k) =E= sum(i, y(rf,i)*beta(k,i));
+*defChat(rf,k)$[c(rf,k)]..
+*    chat(rf,k) =E= sum(i$[y(rf,i)], y(rf,i)*beta(k,i));
 
 * Equation (46): for each activity, all cost shares incl. value added sum to 1
 coeffSum(i)..
@@ -248,24 +246,25 @@ objPrior..
 
 * Data fit penalty (weighted least squares on residuals)
 objFit..
-    zFit =E= sum((rf,k), w(rf)*sqr(e(rf,k)));
+    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*sqr(e(rf,k)));
 
 objTotal..
-    z =E= zPrior + lambdaFit*zFit;
+    z =E= zPrior;
+*+ lambdaFit*zFit;
 
 * Equation (47): unit input cost per activity level
 * xhat_fki = beta_ki * ( y_fi / activityLevel_fi )
-defUnitCost(rf,k,i)$(actlvl(rf,i) > 0)..
-    unitCost(rf,k,i) =E= beta(k,i) * y(rf,i) / actlvl(rf,i);
+*defUnitCost(rf,k,i)$(actlvl(rf,i) > 0)..
+*    unitCost(rf,k,i) =E= beta(k,i) * y(rf,i) / actlvl(rf,i);
 
 Model HPD_InputAllocation /
     defCost,
-    defChat,
+*    defChat,
     coeffSum,
     objPrior,
-    objFit,
+*    objFit,
     objTotal,
-    defUnitCost
+*    defUnitCost
 /;
 
 * ------------------------------------------------------------
@@ -306,14 +305,14 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     beta0_cur(k,i)   = beta0(year,nuts2,tf14,k,i);
     sd0_cur(k,i) = sd0(year,nuts2,tf14,k,i);
 
-
+    beta.L(k,i) = beta0_cur(k,i) ;
 
     solve HPD_InputAllocation using nlp minimizing z;
 
     reportBeta(year,nuts0,nuts2,tf14,k,i)           = beta.l(k,i);
-    reportFarmFit(rf,k)        = chat.l(rf,k);
-    reportResidual(rf,k)       = e.l(rf,k);
-    reportUnitCost(rf,k,i)     = unitCost.l(rf,k,i);
+*    reportFarmFit(rf,k)        = chat.l(rf,k);
+    reportResidual(rf,k)$[c(rf,k)]       = e.l(rf,k);
+    reportUnitCost(rf,k,i)$[actlvl(rf,i)]     = beta.l(k,i) * y(rf,i) / actlvl(rf,i);
     reportBetaCorr(rf,k,i)     = 0;
     reportUnitCostCorr(rf,k,i) = 0;
 

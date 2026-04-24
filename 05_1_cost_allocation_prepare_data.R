@@ -109,7 +109,11 @@ CONFIG = list(
     "IHFULS_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
                  "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
                  "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                 "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG")  #remove "CFLND","CRG","CGRSXRG",
+                 "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
+    "VALUE_ADDED"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
+                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
+                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
+                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG","CFLND","CRG","CGRSXRG")  #all activities 
     
   ),
   
@@ -516,14 +520,35 @@ EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark
 #'------------------------------------------------------------------------------
 
 
+
 ### [FARM_COSTS] ----
+### [FARMS_VALUE_ADDED_NEGATIVE] ----
 #'------------------------------------------------------------------------------
 #' Farm COSTS
-#' 
+#' We will also add VALUE_ADDED here as an artificial input_Category
 
-FARM_COSTS = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
+tmp1 = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
                          .(ID,YEAR,cost_category,cost=value.crop)]
 
+
+
+#Find value added
+tmp2 = merge(
+  tmp1[,.(TC=sum(cost)),by=.(YEAR,ID)],
+  TABLE_I[,.(TO=sum(TO)),by=.(YEAR,ID)],
+  by=c("ID","YEAR")
+)[,VALUE_ADDED:=TO-TC]
+
+FARMS_VALUE_ADDED_NEGATIVE = tmp2[VALUE_ADDED<0,.(ID,YEAR)]
+
+
+FARM_COSTS = rbindlist(use.names=T,list(
+  anti_join_dt(tmp1,FARMS_VALUE_ADDED_NEGATIVE),
+  anti_join_dt(
+               tmp2[,.(ID,YEAR,cost_category="VALUE_ADDED",cost=VALUE_ADDED)],
+               FARMS_VALUE_ADDED_NEGATIVE
+  )
+))
 
 
 
@@ -535,7 +560,7 @@ FARM_COSTS = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,
 
 tmp1 = list()
 
-for(cost in names(CONFIG$costs_to_crops)) {
+for(cost in unique(FARM_COSTS$cost_category)) {
   
   tmp1[[cost]] = TABLE_I[CROP%in%CONFIG$costs_to_crops[[cost]],.(TO=sum(TO)),by=.(ID,YEAR)][,cost_category:=cost]
   
@@ -552,20 +577,14 @@ FARM_TO = rbindlist(tmp1)
 #' The rho = [cost per category] / [total output of relevant production]
 #' 
 
-tmp1 = merge(
+RHO_DATA = merge(
   FARM_COSTS,
-  FARM_TO,
+  anti_join_dt(FARM_TO,FARMS_VALUE_ADDED_NEGATIVE),
   by=c("ID","YEAR","cost_category")
   
 )
 
-tmp1[,cost.perc:=cost/TO]
-
-
-#exclude all farms-years that have at least one cot category > TO
-id_year_exclude = unique(tmp1[cost>TO,.(ID_YEAR = paste0(ID,"_",YEAR))])
-
-RHO_DATA=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
+RHO_DATA[,cost.perc:=cost/TO]
 
 
 
@@ -585,7 +604,7 @@ tmp2 = merge(
 
 #Bring together the crops
 tmp3 = merge(
-  TABLE_I[,.(ID,YEAR,CROP)],
+  anti_join_dt(TABLE_I[,.(ID,YEAR,CROP)],FARMS_VALUE_ADDED_NEGATIVE),
   tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, w)],
   by=c("ID","YEAR"),
   allow.cartesian = T
@@ -619,12 +638,12 @@ THETA_PRIOR=cascaded_aggregation(
 #Create the dt that was used to get the mean
 tmp1 = merge(
   RHO_DATA,
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
+  anti_join_dt(TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],FARMS_VALUE_ADDED_NEGATIVE),
   all.x=T,by=c("ID","YEAR")
 )
 
 tmp2 = merge(
-  TABLE_I[,.(ID,YEAR,CROP)],
+  anti_join_dt(TABLE_I[,.(ID,YEAR,CROP)],FARMS_VALUE_ADDED_NEGATIVE),
   tmp1[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, w)],
   by=c("ID","YEAR"),
   allow.cartesian = T
@@ -666,7 +685,7 @@ THETA_SD = tmp4[!is.na(theta_sd),.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,thet
 GDX.list[["year"]] = list(
   domains = c("year"),
   ts =  paste0("years"),
-  data = unique(TABLE_AB[,.(YEAR)])
+  data = unique(THETA_PRIOR[,.(YEAR)])
 )
 
 
@@ -691,7 +710,7 @@ GDX.list[["f"]] = list(
 GDX.list[["k"]] = list(
   domains = c("k"),
   ts =  paste0("input categories including value added"),
-  data = data.table(k=names(CONFIG$costs_to_crops))
+  data = data.table(k=unique(THETA_PRIOR$cost_category))
 )
 
 
@@ -749,7 +768,7 @@ GDX.list[["tf14"]] = list(
 GDX.list[["year_f"]] = list(
   domains = c("year","f"),
   ts =  paste0("farm to years"),
-  data = TABLE_AB[,.(YEAR,ID)]
+  data = anti_join_dt(TABLE_AB[,.(YEAR,ID)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -760,7 +779,7 @@ GDX.list[["year_f"]] = list(
 GDX.list[["year_f_organic"]] = list(
   domains = c("year","f","ORGANIC"),
   ts =  paste0("farm to years to ORGANIC status"),
-  data = TABLE_AB[,.(YEAR,ID,ORGANIC)]
+  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,ORGANIC)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -771,7 +790,7 @@ GDX.list[["year_f_organic"]] = list(
 GDX.list[["year_f_tf14"]] = list(
   domains = c("year","f","TF14"),
   ts =  paste0("farm to years to TF14"),
-  data = TABLE_AB[,.(YEAR,ID,TF14)]
+  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,TF14)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -782,7 +801,7 @@ GDX.list[["year_f_tf14"]] = list(
 GDX.list[["year_f_nuts2"]] = list(
   domains = c("year","f","NUTS2"),
   ts =  paste0("farm to years to NUTS2"),
-  data = TABLE_AB[,.(YEAR,ID,NUTS2)]
+  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,NUTS2)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -793,7 +812,7 @@ GDX.list[["year_f_nuts2"]] = list(
 GDX.list[["year_f_nuts0"]] = list(
   domains = c("year","f","NUTS0"),
   ts =  paste0("farm to years to NUTS0"),
-  data = TABLE_AB[,.(YEAR,ID,NUTS0)]
+  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,NUTS0)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -804,9 +823,19 @@ GDX.list[["year_f_nuts0"]] = list(
 GDX.list[["year_f_i"]] = list(
   domains = c("year","f","i"),
   ts =  paste0("farm to years to activity"),
-  data = TABLE_I[,.(YEAR,ID,CROP)]
+  data = unique(anti_join_dt(TABLE_I[,.(YEAR,ID,CROP)],FARMS_VALUE_ADDED_NEGATIVE))
 )
 
+
+#### 'year_f_k' ----
+#'------------------------------------------------------------------------------ 
+#' farm to year to cost
+
+GDX.list[["year_f_k"]] = list(
+  domains = c("year","f","k"),
+  ts =  paste0("farm to years to cost"),
+  data = unique(RHO_DATA[,.(YEAR,ID,cost_category)])
+)
 
 
 #### 'year_nuts0_nuts2' ----
@@ -832,6 +861,26 @@ GDX.list[["year_nuts0_nuts2_tf14"]] = list(
 )
 
 
+#### 'year_nuts0_nuts2_tf14_i_k' ----
+#'------------------------------------------------------------------------------ 
+#' year and nuts0 to nuts2 and tf14 and activities and k
+
+GDX.list[["year_nuts0_nuts2_tf14_i_k"]] = list(
+  domains = c("year","nuts0","nuts2","tf14","i","k"),
+  ts =  paste0("year and nuts0 to nuts2 and tf14 and activities and k"),
+  data = merge(
+    
+    merge(
+     RHO_DATA[,.(ID,YEAR,cost_category)],
+     TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14)],
+     all.x=T,by=c("ID","YEAR")
+    ), 
+    anti_join_dt(TABLE_I[,.(ID,YEAR,CROP)],FARMS_VALUE_ADDED_NEGATIVE),
+    by=c("ID","YEAR"),
+    allow.cartesian = T
+  )[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category)]
+)
+
 
 #### 'year_f_nuts0_nuts2_tf14' ----
 #'------------------------------------------------------------------------------ 
@@ -840,7 +889,7 @@ GDX.list[["year_nuts0_nuts2_tf14"]] = list(
 GDX.list[["year_f_nuts0_nuts2_tf14"]] = list(
   domains = c("year","f","nuts0","nuts2","tf14"),
   ts =  paste0("farm to years to NUTS and TF14"),
-  data = unique(TABLE_AB[,.(YEAR,ID,NUTS0,NUTS2,TF14)])
+  data = unique(anti_join_dt(TABLE_AB[,.(YEAR,ID,NUTS0,NUTS2,TF14)],FARMS_VALUE_ADDED_NEGATIVE))
 )
 
 
@@ -856,7 +905,7 @@ GDX.list[["year_f_nuts0_nuts2_tf14"]] = list(
 GDX.list[["y"]] = list(
   domains = c("year","f","i"),
   ts =  paste0("output value of activity i on farm f"),
-  data = TABLE_I[,.(YEAR,ID,CROP,TO)]
+  data = anti_join_dt(TABLE_I[,.(YEAR,ID,CROP,TO)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -907,7 +956,7 @@ GDX.list[["sd0"]] = list(
 GDX.list[["w"]] = list(
   domains = c("year","f"),
   ts =  paste0("farm sampling weight"),
-  data = TABLE_AB[,.(YEAR,ID,SYS02)]
+  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,SYS02)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -920,7 +969,7 @@ GDX.list[["w"]] = list(
 GDX.list[["actlvl"]] = list(
   domains = c("year","f","i"),
   ts =  paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
-  data = TABLE_I[,.(YEAR,ID,CROP,A)]
+  data = anti_join_dt(TABLE_I[,.(YEAR,ID,CROP,A)],FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 

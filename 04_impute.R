@@ -1619,7 +1619,8 @@ EXCEL.list[["VALIDATION_TABLE"]][["Quantile of FUV-own minus FUV-original TO (% 
 message("Copying table A+B ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_AB.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_AB.RDS")
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_AB.RDS"),
+  overwrite = TRUE
 )
 
 
@@ -1627,7 +1628,8 @@ file.copy(
 message("Copying table C ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_C.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS")
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS"),
+  overwrite = TRUE
 )
 
 
@@ -1635,7 +1637,8 @@ file.copy(
 message("Copying table D ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_D.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS")
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS"),
+  overwrite = TRUE
 )
 
 
@@ -1644,7 +1647,8 @@ file.copy(
 message("Copying table SE ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS")
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS"),
+  overwrite = TRUE
 )
 
 
@@ -1652,7 +1656,8 @@ file.copy(
 message("Copying table H ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_H.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS")
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS"),
+  overwrite = TRUE
 ) 
 
 
@@ -1664,7 +1669,8 @@ saveRDS(TABLE_I.new,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE
 message("Copying table M ... ")
 file.copy(
   from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_M.RDS"),
-  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS")
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS"),
+  overwrite = TRUE
 ) 
 
 
