@@ -117,6 +117,11 @@ CONFIG = list(
     
   ),
   
+  years = list(
+    "2020" = c(2020),
+    "2014-2020" = c(2014:2020)
+  ),
+  
   #Where to save the gdx file that contains the input data
   hpd_input_data_gdx = "hpd_input_data.gdx",
 
@@ -180,7 +185,21 @@ dir.create(file.path(CONFIG$database_dir,CONFIG$save_folder ), recursive = TRUE)
 
 ## [TABLE_AB] ----
 
-TABLE_AB = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS"))
+tmp1 = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS"))
+
+TABLE_AB = list()
+
+for(y in names(CONFIG$years)) {
+  
+  TABLE_AB = rbindlist(use.names = T,list(
+    
+    TABLE_AB,
+    tmp1[YEAR%in%CONFIG$years[[y]]][,YEAR:=y]
+    
+  ))
+  
+}
+
 
 TABLE_AB = merge(
   TABLE_AB,
