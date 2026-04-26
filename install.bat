@@ -16,6 +16,7 @@ set "DEFAULT_DATABASE_DIR=E:\iiasa_fadn\database"
 set "DEFAULT_EXTERNAL_DATA_DIR=E:\iiasa_fadn\external_data"
 set "DEFAULT_FADN_RAW_CSV_DIR=U:\SCIENTIFIC\FARM @ U\fadn"
 set "DEFAULT_RSCRIPT_PATH=C:\Program Files\R\R-4.5.2\bin\Rscript.exe"
+set "DEFAULT_GAMS_EXECUTABLE=E:\gams39\gams.exe"
 
 REM Prompt for paths
 set "CODE_DIR="
@@ -41,6 +42,18 @@ if "%FADN_IMPORT_REGEX%"=="" set "FADN_IMPORT_REGEX=^[A-Z]{3}(201[4-9]|2020).*cs
 set "RSCRIPT_PATH="
 set /p "RSCRIPT_PATH=Enter Rscript Path (default: %DEFAULT_RSCRIPT_PATH%): "
 if "%RSCRIPT_PATH%"=="" set "RSCRIPT_PATH=%DEFAULT_RSCRIPT_PATH%"
+if not exist "%RSCRIPT_PATH%" (
+  echo ERROR: Rscript not found at %RSCRIPT_PATH%. Please check the path and try again.
+  exit /b 1
+)
+
+set "GAMS_EXECUTABLE="
+set /p "GAMS_EXECUTABLE=Enter GAMS Executable Path (default: %DEFAULT_GAMS_EXECUTABLE%): "
+if "%GAMS_EXECUTABLE%"=="" set "GAMS_EXECUTABLE=%DEFAULT_GAMS_EXECUTABLE%"
+if not exist "%GAMS_EXECUTABLE%" (
+  echo ERROR: GAMS executable not found at %GAMS_EXECUTABLE%. Please check the path and try again.
+  exit /b 1
+)
 
 REM Create database directory if it doesn't exist
 if not exist "%DATABASE_DIR%" (
@@ -65,6 +78,7 @@ powershell -NoProfile -Command ^
   "  'fadn_raw_csv_dir=%FADN_RAW_CSV_DIR%'," ^
   "  ('fadn_import_regex=' + $env:FADN_IMPORT_REGEX)," ^
   "  'rscript_path=%RSCRIPT_PATH%'," ^
+  "  'gams_executable=%GAMS_EXECUTABLE%'," ^
   "  'cran_repo=https://cloud.r-project.org'" ^
   ");" ^
   "Set-Content -LiteralPath '%DATABASE_DIR%\config.ini' -Value $lines"
