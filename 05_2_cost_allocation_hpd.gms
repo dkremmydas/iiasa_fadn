@@ -31,11 +31,11 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 * NUTS2, NUTS3
 $  SET RUN_NUTS0 "EL"
 
-$  SET RUN_YEAR  2020
+$  SET RUN_YEAR  "2014-2020"
 
-$  SET RUN_NUTS2 "EL64"
-
-$  SET RUN_TF14  "16"
+*   If you define RUN_NUTS2, define also RUN_TF14
+*$  SET RUN_NUTS2 "EL64"
+*$  SET RUN_TF14  "16"
 
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
 
@@ -57,7 +57,7 @@ Sets
 
 
 *-------------------------------
-$ifThen.r NOT set RUN_NUTS2 AND not set RUN_TF14
+$ifThen.r NOT set RUN_NUTS2
 
 SETs nuts2(*)
     tf14(*)
@@ -85,6 +85,9 @@ option limrow=0, limcol=0;
 
 *----------------------------------------------
 $Else.r
+
+$if not set RUN_TF14
+$abort You need to define both RUN_NUTS2 and RUN_TF14
 
 SET  nuts2 /%RUN_NUTS2%/;
 SET  tf14 /%RUN_TF14%/;
@@ -131,6 +134,7 @@ $   LOAD year_f_nuts2
 
 
 ;
+
 
 
 
@@ -183,7 +187,7 @@ Parameters
     actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
 
 Scalar
-    lambdaFit       "relative weight on data-fit term" /0.0001/
+    lambdaFit       "relative weight on data-fit term" /0.000/
     epsDiv          "small positive number to avoid division by zero" /1e-9/
 ;
 
@@ -202,15 +206,11 @@ Scalar
 * ------------------------------------------------------------
 Positive Variables
     beta(k,i)       "estimated input-output coefficients"
-    e_plus(f,k)          "equation residual"
-    e_minus(f,k)
-*    chat(f,k)       "estimated farm-level cost by input category"
-*    unitCost(f,k,i) "estimated input cost per activity level"
-*    betaCorr(f,k,i) "post-correction coefficient, farm specific"
-*    unitCostCorr(f,k,i) "corrected unit input cost per activity level"
+
 ;
 
 Variables
+    e(f,k)          "equation residual"
     zPrior          "prior penalty"
     zFit            "fit penalty"
     z               "total objective"
@@ -221,21 +221,16 @@ Variables
 * ------------------------------------------------------------
 Equations
     defCost(f,k)        "Leontief technology in value terms"
-*    defChat(f,k)        "definition of estimated cost"
     coeffSum(i)         "sum of coefficients equals 1 due to value-added residual"
     objPrior            "prior component of HPD objective"
     objFit              "data-fit component of HPD objective"
     objTotal            "total objective"
-*    defUnitCost(f,k,i)  "recover unit input cost per activity level"
 ;
 
 * Equation (45): c_fk = sum_i y_fi * beta_ki + e_fk
 defCost(rf,k)$[c(rf,k)]..
-    c(rf,k) =E= sum{i$[y(rf,i) and beta0_cur(k,i)], y(rf,i)*beta(k,i)} + e_plus(rf,k) - e_minus(rf,k);
+    c(rf,k) =E= sum{i$[y(rf,i) and beta0_cur(k,i)], y(rf,i)*beta(k,i)} + e(rf,k);
 
-* Useful accounting identity for reported model outputs
-*defChat(rf,k)$[c(rf,k)]..
-*    chat(rf,k) =E= sum(i$[y(rf,i)], y(rf,i)*beta(k,i));
 
 * Equation (46): for each activity, all cost shares incl. value added sum to 1
 coeffSum(i)$[SUM{k$beta0_cur(k,i),1}]..
@@ -247,24 +242,19 @@ objPrior..
 
 * Data fit penalty (weighted least squares on residuals)
 objFit..
-    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*{e_plus(rf,k) + e_minus(rf,k)});
+    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*e(rf,k) );
 
 objTotal..
     z =E= zPrior + lambdaFit*zFit;
 
-* Equation (47): unit input cost per activity level
-* xhat_fki = beta_ki * ( y_fi / activityLevel_fi )
-*defUnitCost(rf,k,i)$(actlvl(rf,i) > 0)..
-*    unitCost(rf,k,i) =E= beta(k,i) * y(rf,i) / actlvl(rf,i);
+
 
 Model HPD_InputAllocation /
     defCost,
-*    defChat,
     coeffSum,
     objPrior,
     objFit,
     objTotal,
-*    defUnitCost
 /;
 
 * ------------------------------------------------------------
@@ -286,6 +276,7 @@ Parameters
 * second step from saved beta.l values.
 
 
+
 LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
 
 
@@ -305,7 +296,7 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     option kill = defCost;  option kill = coeffSum;
     option kill = objPrior;  option kill = objFit;  option kill = objTotal;
 
-    option kill = beta;  option kill = e_plus;  option kill = e_minus;
+    option kill = beta;  option kill = e;
     option kill = zPrior;  option kill = zFit;  option kill = z;
 
 
@@ -318,16 +309,16 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)  = beta0_cur(k,i);
     report_cell(year,nuts0,nuts2,tf14,"beta",k,i)  = beta.l(k,i);
 
-    report_farm(rf,"beta",k,i) = beta.l(k,i);
+    report_farm(rf,"beta",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) = beta.l(k,i);
 
 *   Recommended robust correction after estimation using beta.l
-    report_farm(rf,"beta_corr",k,i)$((sum(j, y(rf,j)*beta.l(k,j))) > 0) =
+    report_farm(rf,"beta_corr",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) =
        beta.l(k,i) * c(rf,k) / (sum(j, y(rf,j)*beta.l(k,j)) + epsDiv);
 
     report_farm(rf,"unit_cost",k,i)$[actlvl(rf,i)]     = beta.l(k,i) * y(rf,i) / actlvl(rf,i);
     report_farm(rf,"unit_cost_corr",k,i)$[actlvl(rf,i)]     = report_farm(rf,"beta_corr",k,i)* y(rf,i) / actlvl(rf,i);
 
-*    report_farm(rf,"residual",k,"-")   = e.l(rf,k);
+    report_farm(rf,"residual",k,"-")   = e.l(rf,k);
 
 
 

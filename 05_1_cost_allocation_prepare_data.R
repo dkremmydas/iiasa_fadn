@@ -185,7 +185,7 @@ dir.create(file.path(CONFIG$database_dir,CONFIG$save_folder ), recursive = TRUE)
 
 ## [TABLE_AB] ----
 
-tmp1 = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS"))
+tmp1 = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS"))[order(YEAR,decreasing = T)]
 
 TABLE_AB = list()
 
@@ -194,12 +194,13 @@ for(y in names(CONFIG$years)) {
   TABLE_AB = rbindlist(use.names = T,list(
     
     TABLE_AB,
-    tmp1[YEAR%in%CONFIG$years[[y]]][,YEAR:=y]
+    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,NUTS0=head(NUTS0,1),NUTS2=head(NUTS2,1),NUTS1=head(NUTS1,1),
+                                       TF14=head(TF14,1),TF8=head(TF8,1),SIZ6=head(SIZ6,1),SIZC=head(SIZC,1),
+                                       ORGANIC=head(ORGANIC,1),SYS02=head(SYS02,1)),by=ID]
     
   ))
   
 }
-
 
 TABLE_AB = merge(
   TABLE_AB,
@@ -218,13 +219,48 @@ TABLE_AB = merge(
 ## [TABLE_I] ----
 #'------------------------------------------------------------------------------
 
-TABLE_I =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_I.RDS"))
+tmp1 =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_I.RDS"))
+
+
+TABLE_I = list()
+
+for(y in names(CONFIG$years)) {
+  
+  TABLE_I = rbindlist(use.names = T,list(
+    
+    TABLE_I,
+    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,A=mean(A),TA=mean(TA),IRA=mean(IRA),PRQ=mean(PRQ),
+                                       SQ=mean(SQ),SV=mean(SV),OV=mean(OV),CV=mean(CV),
+                                       FUV=mean(FUV),FCV=mean(FCV),TO=mean(TO),YIELD=mean(YIELD),
+                                       PRICE=mean(PRICE)),by=.(ID,CROP)]
+    
+  ))
+  
+}
+
 
 
 ## [TABLE_SE] ----
 #'------------------------------------------------------------------------------
 
-TABLE_SE =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS"))
+tmp1 =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS"))[,.(ID,YEAR,SE011,SE021,SE016,SE370,SE025,SE135,SE080,SE206)]
+
+
+TABLE_SE = list()
+
+for(y in names(CONFIG$years)) {
+  
+  TABLE_SE = rbindlist(use.names = T,list(
+    
+    TABLE_SE,
+    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,SE011=mean(SE011),SE021=mean(SE021),SE016=mean(SE016),SE370=mean(SE370),
+                                       SE025=mean(SE025),SE135=mean(SE135),SE080=mean(SE080),SE206=mean(SE206)
+                                       ),by=ID]
+    
+  ))
+  
+}
+
 
 
 
@@ -240,7 +276,7 @@ TABLE_SE =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.
 
 tmp1 = merge(
   TABLE_SE[,.(ID,YEAR,labor.all=SE011,labour.paid=SE021,labor.unpaid=SE016,wages.paid=SE370,wage=SE370/SE021)],
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS1,NUTS2,NUTS3,TF14,TF8)],
+  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS1,NUTS2,TF14,TF8)],
   by=c("ID","YEAR")
 )
 
@@ -286,14 +322,37 @@ WAGES = tmp3[,.(ID,YEAR,labor.all,labour.paid,labor.unpaid,wages.paid,wage.used=
 #'------------------------------------------------------------------------------
 #'Costs with all labour cost (including opportunity cost of labor)
 
-tmp1 = melt(
+
+tmp1 =   melt(
   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"/TABLE_H.RDS"))[,-c("SOURCE_FILE")],
+  id.vars = c("ID","YEAR"),
+  variable.name = "cost_category"
+)
+
+
+tmp2 = list()
+
+for(y in names(CONFIG$years)) {
+  
+  tmp2 = rbindlist(use.names = T,list(
+    
+    tmp2,
+    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,value=mean(value)),by=.(ID,cost_category)]
+    
+  ))
+  
+}
+
+
+
+tmp3 = melt(
+  dcast(tmp2,ID+YEAR~cost_category),
   id.vars=c("ID","YEAR"),
   variable.name = "cost_category"
 )[value>0]
 
-tmp2 = merge(
-  tmp1,
+tmp4 = merge(
+  tmp3,
   data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),"TABLE_H"))[,.(cost_category=common.name,cost_descr=factor(paste0("(",code,") ",description)))],
   all.x=T,by="cost_category"
 )
@@ -302,7 +361,7 @@ tmp2 = merge(
 #add foreign+family labor cost
 TABLE_H = rbindlist(use.names=T,list(
 
-  tmp2,
+  tmp4,
 
   WAGES[,.(cost_category="WAGE_PER_HOUR",ID,YEAR,value=wage.used,cost_descr="The wage (euro per hour); based on our own estimations")],
 
@@ -362,7 +421,7 @@ COST_DATA_FOR_ALLOC = merge(
 
 tmp1 = merge(
   TABLE_H[cost_category%in%CONFIG$costs_groups$costs_to_allocate],
-  TABLE_AB[,.(ID,YEAR,NUTS0,TF3.text,ESC6=SIZ6,ESC6.text,SYS02)],
+  TABLE_AB[,.(ID,YEAR,NUTS0,TF3.text,ESC6=SIZ6,SYS02)],
   by=c("ID","YEAR")
 )
 
