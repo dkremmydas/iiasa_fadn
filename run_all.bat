@@ -10,7 +10,7 @@ REM ============================================================================
 
 REM What steps to run (1, 2, 3, 4, 5)
 REM For example, to run only steps 1 and 3, set RUN_STEPS=1 3
-set "RUN_STEPS=1 2 3 45"
+set "RUN_STEPS=1 2 3 4 5"
 
 REM Default database directory for bootstrapping
 set "DATABASE_DIR=E:\iiasa_fadn\database"
