@@ -8,9 +8,9 @@ setlocal enabledelayedexpansion
 REM Configuration Variables
 REM ============================================================================
 
-REM What steps to run (1, 2, 3)
+REM What steps to run (1, 2, 3, 4, 5)
 REM For example, to run only steps 1 and 3, set RUN_STEPS=1 3
-set "RUN_STEPS=1 2 3 4"
+set "RUN_STEPS=1 2 3 45"
 
 REM Default database directory for bootstrapping
 set "DATABASE_DIR=E:\iiasa_fadn\database"
@@ -123,7 +123,33 @@ if !errorlevel! equ 0 (
 )
 
 
+echo Step 5: Cost Allocation
+echo ============================================================================
+echo !RUN_STEPS! | findstr /i "5" >nul 2>&1
+if !errorlevel! equ 0 (
 
+
+  "%RSCRIPT_PATH%" 05_1_cost_allocation_prepare_data.R ^
+    database_dir="%DATABASE_DIR%" ^
+    load_folder="04_impute" ^
+    save_folder="05_cost_allocation"
+  
+  if !errorlevel! neq 0 (
+    echo ERROR: Step 5.1 -- 05_1_cost_allocation_prepare_data.R failed with exit code !errorlevel!
+    exit /b !errorlevel!
+  )
+
+  call "%CODE_DIR%\05_2_cost_allocation_runner.bat" %DATABASE_DIR%
+  
+  if !errorlevel! neq 0 (
+    echo ERROR: Step 5.2 -- 05_2_cost_allocation_runner.bat failed with exit code !errorlevel!
+    exit /b !errorlevel!
+  )
+  
+  echo Step 5 completed successfully.
+) else (
+  echo Step 5: SKIPPED
+)
 
 
 endlocal

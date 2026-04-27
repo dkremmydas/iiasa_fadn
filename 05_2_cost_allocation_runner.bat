@@ -3,6 +3,7 @@ REM Set DATABASE_DIR from the first command-line argument
 set DATABASE_DIR=%1
 
 REM Example usage: echo the value
+echo
 echo DATABASE_DIR is set to: %DATABASE_DIR%
 
 REM Load configuration from config.ini
@@ -29,13 +30,13 @@ set NUTS0_LIST=AT BE BG CY CZ DE DK EE EL ES FI FR HR HU IE IT LT LU LV MT NL PL
 
 set YEARS_LIST=2014-2020 2020
 
-REM Loop over each NUTS0 code
-REM Create/overwrite the output file
+REM Set output file path
+set OUTPUT_FILE=%DATABASE_DIR%\05_cost_allocation\run_commands.txt
 echo. > "%OUTPUT_FILE%"
+REM Create/overwrite the output file
+
+REM Loop over each NUTS0 code
 for %%i in (%NUTS0_LIST%) do (
-    
-    REM Set output file path
-    set OUTPUT_FILE=%DATABASE_DIR%\05_cost_allocation\run_commands.txt
 
     REM Loop over each year
     for %%j in (%YEARS_LIST%) do (
