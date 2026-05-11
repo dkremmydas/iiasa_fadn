@@ -117,6 +117,7 @@ CONFIG = list(
     
   ),
   
+  #The years we are going to make input allocation estimations
   years = list(
     "2020" = c(2020),
     "2014-2020" = c(2014:2020)

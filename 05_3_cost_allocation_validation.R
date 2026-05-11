@@ -61,6 +61,12 @@ CONFIG = list(
   #Where to save a report file of this step
   report_file="_validation_report.xlsx",
 
+  #' The years we did allocation estimations. It should be the same as in the file 05_1_cost_allocation_prepare_data.R. 
+  years = list(
+    "2020" = c(2020),
+    "2014-2020" = c(2014:2020)
+  ),
+
   #' Map of the years of the estimations to the years in the validation data. 
   #' Name of the list is the year in ifmcap estimation data (year column) and the value is the year(s) in the validation data (year column). 
   years_map = list(
@@ -145,14 +151,71 @@ print(CONFIG)
 #Load data ----
 #'------------------------------------------------------------------------------
 
+## [TABLE_AB] ----
+#'------------------------------------------------------------------------------
+tmp1 =  readRDS(file.path(CONFIG$database_dir,"04_impute","TABLE_AB.RDS"))[order(YEAR,decreasing = T)]
+
+TABLE_AB = list()
+
+for(y in names(CONFIG$years)) {
+  
+  TABLE_AB = rbindlist(use.names = T,list(
+    
+    TABLE_AB,
+    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,NUTS0=head(NUTS0,1),NUTS2=head(NUTS2,1),NUTS1=head(NUTS1,1),
+                                       TF14=head(TF14,1),TF8=head(TF8,1),SIZ6=head(SIZ6,1),SIZC=head(SIZC,1),
+                                       ORGANIC=head(ORGANIC,1),SYS02=head(SYS02,1)),by=ID]
+    
+  ))
+  
+}
+
+TABLE_AB = merge(
+  TABLE_AB,
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),sheet="ESC"))[,.(SIZC=ESC,ESC6.text=factor(ESC6.text))],
+  all.x=T,by="SIZC"
+)
+
+TABLE_AB = merge(
+  TABLE_AB,
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),sheet="TF14"))[,.(TF14,TF3.text=factor(TF3.text))],
+  all.x=T,by="TF14"
+)
+
 
 
 ## [COST_ESTIMATES] ----
 #'------------------------------------------------------------------------------
-COST_ESTIMATES = read_from_many_gdxs(
-  symbol = "report_cell",
-  gdxfile_patt = paste0(CONFIG$database_dir,"/",CONFIG$load_folder,"/results*.gdx")
+#' Average values for NUTS0,NUTS1,NUTS2
+tmp1 = read_from_many_gdxs(
+  symbol = "report_farm",
+  gdxfile_patt = paste0(CONFIG$database_dir,"/",CONFIG$load_folder,"/results*.gdx"),
+  custom_colnames = c("ID","variable","YEAR","cost","crop"),
+  filters = list(variable = c("unit_cost_corr"))
 )$DATA
+
+tmp1 = merge(
+  tmp1,TABLE_AB,
+  by=c("ID","YEAR")
+)
+
+
+COST_ESTIMATES = rbindlist(use.names = T,list(
+  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS0"),
+  by=.(YEAR,cost,crop,nuts=NUTS0,TF14)],
+  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS1"),
+  by=.(YEAR,cost,crop,nuts=NUTS1,TF14)],
+  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS2"),
+  by=.(YEAR,cost,crop,nuts=NUTS2,TF14)],
+
+  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS0",TF14="all TFs"),
+  by=.(YEAR,cost,crop,nuts=NUTS0)],
+  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS1",TF14="all TFs"),
+  by=.(YEAR,cost,crop,nuts=NUTS1)],
+  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS2",TF14="all TFs"),
+  by=.(YEAR,cost,crop,nuts=NUTS2)]
+
+))
 
 
 
@@ -175,20 +238,41 @@ tmp3 = merge(
   by = "year"
 )
 
-tmp4 = merge(
+VALIDATION_DATA = merge(
   tmp3,
   ifmcapRtools::list_flat_to_DT(CONFIG$costs_map, c( "item", "cost_ifmcap")),
   by = "item"
 )
 
 
+
 # Analysis -----
 #'------------------------------------------------------------------------------
 
 
-# Cost per hectare against benchmark -----
+## Cost per hectare against benchmark -----
 #'------------------------------------------------------------------------------
 
+EXCEL.list[["Cost per hectare against benchmark"]]  = rbindlist(use.names = T,list(
+  merge(
+    COST_ESTIMATES[NUTS.res=="NUTS0"],
+    VALIDATION_DATA[region_type=="NUTS0",.(benchmark=mean(value),benchmark.N=.N),by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,nuts_code)],
+    by.x=c("YEAR","cost","crop","nuts"),
+    by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","nuts_code")
+  )[,NUTS.res:="NUTS0"],
+  merge(
+    COST_ESTIMATES[NUTS.res=="NUTS1"],
+    VALIDATION_DATA[region_type=="NUTS1",.(benchmark=mean(value),benchmark.N=.N),by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,nuts_code)],
+    by.x=c("YEAR","cost","crop","nuts"),
+    by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","nuts_code")
+  )[,NUTS.res:="NUTS1"],
+  merge(
+    COST_ESTIMATES[NUTS.res=="NUTS2"],
+    VALIDATION_DATA[region_type=="NUTS2",.(benchmark=mean(value),benchmark.N=.N),by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,nuts_code)],
+    by.x=c("YEAR","cost","crop","nuts"),
+    by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","nuts_code")
+  )[,NUTS.res:="NUTS2"]
+))
 
 
 

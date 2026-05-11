@@ -262,7 +262,7 @@ Model HPD_InputAllocation /
 * ------------------------------------------------------------
 Parameters
     report_cell(year,nuts0,nuts2,tf14,*,*,*) "report for the cell"
-    report_farm(f,*,*,*) "report for the farm"
+    report_farm(f,*,*,*,*) "report for the farm"
 
 ;
 
@@ -309,16 +309,16 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)  = beta0_cur(k,i);
     report_cell(year,nuts0,nuts2,tf14,"beta",k,i)  = beta.l(k,i);
 
-    report_farm(rf,"beta",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) = beta.l(k,i);
+    report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) = beta.l(k,i);
 
 *   Recommended robust correction after estimation using beta.l
-    report_farm(rf,"beta_corr",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) =
+    report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) =
        beta.l(k,i) * c(rf,k) / (sum(j, y(rf,j)*beta.l(k,j)) + epsDiv);
 
-    report_farm(rf,"unit_cost",k,i)$[actlvl(rf,i)]     = beta.l(k,i) * y(rf,i) / actlvl(rf,i);
-    report_farm(rf,"unit_cost_corr",k,i)$[actlvl(rf,i)]     = report_farm(rf,"beta_corr",k,i)* y(rf,i) / actlvl(rf,i);
+    report_farm(rf,"unit_cost","%RUN_YEAR%",k,i)$[actlvl(rf,i)]     = report_cell(year,nuts0,nuts2,tf14,"beta",k,i) * y(rf,i) / actlvl(rf,i);
+    report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)$[actlvl(rf,i)]     = report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)* y(rf,i) / actlvl(rf,i);
 
-    report_farm(rf,"residual",k,"-")   = e.l(rf,k);
+    report_farm(rf,"residual","%RUN_YEAR%",k,"-")   = e.l(rf,k);
 
 
 
