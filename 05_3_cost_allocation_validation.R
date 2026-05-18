@@ -191,21 +191,23 @@ for(y in names(CONFIG$years)) {
 
 TABLE_AB = merge(
   TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),sheet="ESC"))[,.(SIZC=ESC,ESC6.text=factor(ESC6.text))],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir,"dictionary.xlsx"),sheet="ESC"))[,.(SIZC=ESC,ESC6.text=factor(ESC6.text))],
   all.x=T,by="SIZC"
 )
 
 TABLE_AB = merge(
   TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),sheet="TF14"))[,.(TF14,TF3.text=factor(TF3.text))],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir,"dictionary.xlsx"),sheet="TF14"))[,.(TF14,TF3.text=factor(TF3.text))],
   all.x=T,by="TF14"
 )
 
 
 
-## [COST_ESTIMATES] ----
+## [COST_RESULTS] ----
 #'------------------------------------------------------------------------------
-#' Average values for NUTS0,NUTS1,NUTS2
+#' The cost allocation results are in the results*.gdx files in the load_folder. 
+#' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
+
 tmp1 = read_from_many_gdxs(
   symbol = "report_farm",
   gdxfile_patt = paste0(CONFIG$database_dir,"/",CONFIG$load_folder,"/results*.gdx"),
@@ -213,27 +215,35 @@ tmp1 = read_from_many_gdxs(
   filters = list(variable = c("unit_cost_corr"))
 )$DATA
 
+
 tmp1 = merge(
-  tmp1,TABLE_AB,
+  COST_RESULTS,TABLE_AB,
   by=c("ID","YEAR")
 )
 
-tmp1 = tmp1[TF14 %in% CONFIG$TF14_to_keep]
+COST_RESULTS = tmp1[TF14 %in% CONFIG$TF14_to_keep]
+
+
+
+
+## [COST_ESTIMATES] ----
+#'------------------------------------------------------------------------------
+#' Average values for NUTS0,NUTS1,NUTS2
 
 
 COST_ESTIMATES = rbindlist(use.names = T,list(
-  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS0"),
+  COST_RESULTS[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS0"),
   by=.(YEAR,cost,crop,nuts=NUTS0,TF14)],
-  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS1"),
+  COST_RESULTS[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS1"),
   by=.(YEAR,cost,crop,nuts=NUTS1,TF14)],
-  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS2"),
+  COST_RESULTS[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS2"),
   by=.(YEAR,cost,crop,nuts=NUTS2,TF14)],
 
-  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS0",TF14="all TFs"),
+  COST_RESULTS[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS0",TF14="all TFs"),
   by=.(YEAR,cost,crop,nuts=NUTS0)],
-  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS1",TF14="all TFs"),
+  COST_RESULTS[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS1",TF14="all TFs"),
   by=.(YEAR,cost,crop,nuts=NUTS1)],
-  tmp1[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS2",TF14="all TFs"),
+  COST_RESULTS[,.(mean.val=mean(value),sd.val=sd(value),q25=quantile(value,0.25),q50=quantile(value,0.5),q75=quantile(value,0.75),N=.N,NUTS.res="NUTS2",TF14="all TFs"),
   by=.(YEAR,cost,crop,nuts=NUTS2)]
 
 ))
@@ -290,82 +300,75 @@ EXCEL.list[["VALIDATION_DATA"]] = list(
 # Analysis -----
 #'------------------------------------------------------------------------------
 
+## NUTS0 level ----
 
-## Cost per hectare against benchmark -----
-#'------------------------------------------------------------------------------
-
-EXCEL.list[["Cost per hectare against benchmark"]]  = rbindlist(use.names = T,list(
-  merge(
-    COST_ESTIMATES[NUTS.res=="NUTS0"],
-    VALIDATION_DATA[region_type=="NUTS0",.(benchmark=mean(value),benchmark.N=.N),by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,nuts_code)],
-    by.x=c("YEAR","cost","crop","nuts"),
-    by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","nuts_code")
-  )[,NUTS.res:="NUTS0"],
-  merge(
-    COST_ESTIMATES[NUTS.res=="NUTS1"],
-    VALIDATION_DATA[region_type=="NUTS1",.(benchmark=mean(value),benchmark.N=.N),by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,nuts_code)],
-    by.x=c("YEAR","cost","crop","nuts"),
-    by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","nuts_code")
-  )[,NUTS.res:="NUTS1"],
-  merge(
-    COST_ESTIMATES[NUTS.res=="NUTS2"],
-    VALIDATION_DATA[region_type=="NUTS2",
-    .(benchmark=mean(value),benchmark.N=.N),
-    by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,nuts_code)],
-    by.x=c("YEAR","cost","crop","nuts"),
-    by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","nuts_code")
-  )[,NUTS.res:="NUTS2"]
-))
+# aggregated differences
+tmp1 = merge(
+  COST_ESTIMATES[NUTS.res=="NUTS0"],
+  VALIDATION_DATA[,.(benchmark.mean=mean(value),benchmark.N=.N,
+  benchmark.q25=quantile(value,0.25),benchmark.q50=quantile(value,0.5),
+  benchmark.q75=quantile(value,0.75)),
+  by=.(year_ifmcap,cost_ifmcap,activity_ifmcap,NUTS0)],
+  by.x=c("YEAR","cost","crop","nuts"),
+  by.y=c("year_ifmcap","cost_ifmcap","activity_ifmcap","NUTS0")
+)
 
 
-## Plot: Cost per hectare vs benchmark (NUTS0) ----
-#'------------------------------------------------------------------------------
-tmp1 = EXCEL.list[["Cost per hectare against benchmark"]][NUTS.res == "NUTS0" & TF14 == "all TFs"]
+merge(
+        COST_RESULTS[,.(ID,NUTS0,year_ifmcap=YEAR,cost_ifmcap=cost,activity_ifmcap=crop,cost_est=value)],
+        VALIDATION_DATA[,.(benchmark.mean=mean(value)), by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)], 
+        by=c("NUTS0","year_ifmcap","cost_ifmcap","activity_ifmcap")
+        )[NUTS0=="AT" & year_ifmcap=="2014-2020" & cost_ifmcap=="ICRPOTH_V" & activity_ifmcap=="CBRL"]  
 
-PLOT.list[["hpd_vs_benchmark_NUTS0"]] = ggplot(tmp1, aes(x = benchmark, y = q50)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey40") +
-  geom_point(aes(color = nuts, shape = YEAR), size = 2.5, alpha = 0.85) +
-  geom_errorbar(aes(ymin = q25, ymax = q75, color = nuts), alpha = 0.35, width = 0) +
-  facet_wrap(~ cost, scales = "free", ncol = 3) +
-  labs(
-    title = "Cost per Hectare: Estimates vs Benchmark (NUTS0, all farm types)",
-    subtitle = "Dashed line = perfect agreement; bars show IQR of farm-level estimates",
-    x = "Benchmark [EUR/ha]",
-    y = "Estimate Median [EUR/ha]",
-    color = "Country (NUTS0)",
-    shape = "Period"
-  ) +
-  theme_bw(base_size = 10) +
-  theme(legend.position = "bottom")
+#farm level differences
+tmp2 = rbindlist(use.names = T,list(
+
+        #count farms
+        merge(
+        COST_RESULTS[,.(ID,NUTS0,year_ifmcap=YEAR,cost_ifmcap=cost,activity_ifmcap=crop,cost_est=value)],
+        VALIDATION_DATA[,.(benchmark.mean=mean(value)), by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)], 
+        by=c("NUTS0","year_ifmcap","cost_ifmcap","activity_ifmcap")
+        )[,.(variable="all farms",value=.N),by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)],
+
+        #count farms with cost > 2*benchmark
+        merge(
+        COST_RESULTS[,.(ID,NUTS0,year_ifmcap=YEAR,cost_ifmcap=cost,activity_ifmcap=crop,cost_est=value)],
+        VALIDATION_DATA[,.(benchmark.mean=mean(value)), by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)], 
+        by=c("NUTS0","year_ifmcap","cost_ifmcap","activity_ifmcap")
+        )[cost_est>=2*benchmark.mean][,.(variable="farms exceeding 2xbenchmark",value=.N),by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)],
+
+        #count farms with cost < 0.5*benchmark
+        merge(
+        COST_RESULTS[,.(ID,NUTS0,year_ifmcap=YEAR,cost_ifmcap=cost,activity_ifmcap=crop,cost_est=value)],
+        VALIDATION_DATA[,.(benchmark.mean=mean(value)), by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)], 
+        by=c("NUTS0","year_ifmcap","cost_ifmcap","activity_ifmcap")
+        )[cost_est<0.5*benchmark.mean][ ,.(variable="farms below 0.5xbenchmark",value=.N),by=.(NUTS0,year_ifmcap,cost_ifmcap,activity_ifmcap)]
+      ))
 
 
-## Plot: Cost per hectare vs benchmark (NUTS2, one plot per cost × crop) ----
-#'------------------------------------------------------------------------------
-tmp1 = EXCEL.list[["Cost per hectare against benchmark"]][NUTS.res == "NUTS2" & TF14 == "all TFs"]
-tmp1[, country := substr(nuts, 1, 2)]
+#ggplot to show with bars the q25-q75 of the cost estimations versus the q25-175 of the benchmark, with a point in the middle for the mean of the cost estimation and a point for the mean of the benchmark. One plot per cost, all crops in the same plot, one color per country (NUTS0) and one shape per year.
 
-for(cost_val in unique(tmp1$cost)) {
-  for(crop_val in unique(tmp1[cost == cost_val]$crop)) {
-    tmp2 = tmp1[cost == cost_val & crop == crop_val]
-    if(nrow(tmp2) == 0) next
 
-    PLOT.list[[paste0("cph_vs_benchmark_NUTS2_", cost_val, "_", crop_val)]] =
-      ggplot(tmp2, aes(x = benchmark, y = mean.val)) +
-      geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey40") +
-      geom_errorbar(aes(ymin = q25, ymax = q75, color = country), alpha = 0.35, width = 0) +
-      geom_point(aes(color = country, shape = YEAR), size = 2.5, alpha = 0.85) +
-      labs(
-        title    = paste0("Cost per Hectare vs Benchmark (NUTS2) — ", cost_val, " / ", crop_val),
-        subtitle = "Dashed line = perfect agreement; bars show IQR of farm-level estimates",
-        x        = "Benchmark [EUR/ha]",
-        y        = "Estimate [EUR/ha]",
-        color    = "Country",
-        shape    = "Period"
-      ) +
-      theme_bw(base_size = 10) +
-      theme(legend.position = "bottom")
-  }
-}
+
+EXCEL.list[["VALIDATION results NUTS0"]] = list(
+  "Summary of differences (estimate - benchmark)" = tmp1[benchmark.N>0,
+.(cost_est.mean=mean.val, benchmark_mean=benchmark.mean,
+cost_est.q=paste0(sprintf("%.2f", q25),"-",sprintf("%.2f", q75)),
+benchmark.q=paste0(sprintf("%.2f", benchmark.q25),"-",sprintf("%.2f", benchmark.q75)),
+N_cost_est=N, N_benchmark=benchmark.N
+),by=.(YEAR,cost,crop,nuts)] ,
+
+"Number of farms that have a cost different from twice the benchmark (estimate > 2*benchmark or estimate < 0.5*benchmark)" = 
+dcast(
+  tmp2, NUTS0+year_ifmcap+cost_ifmcap+activity_ifmcap~variable, value.var = "value", fill = 0
+)[,":="(
+  share_exceeding_2xbenchmark = `farms exceeding 2xbenchmark` / `all farms`,
+  share_below_0.5xbenchmark = `farms below 0.5xbenchmark` / `all farms`
+)]
+,
+  "Raw data" = copy(tmp1)
+)
+
 
 
 # Save data ----
@@ -373,15 +376,4 @@ for(cost_val in unique(tmp1$cost)) {
 
 save_to_excel(EXCEL.list,file.path(CONFIG$database_dir,CONFIG$save_folder,CONFIG$report_file))
 
-ggsave(
-  filename = file.path(CONFIG$database_dir, CONFIG$save_folder, "_plot_cph_vs_benchmark_NUTS0.png"),
-  plot     = PLOT.list[["cph_vs_benchmark_NUTS0"]],
-  width    = 14, height = 9, dpi = 150
-)
-
-nuts2_plots = names(PLOT.list)[startsWith(names(PLOT.list), "cph_vs_benchmark_NUTS2_")]
-pdf(file.path(CONFIG$database_dir, CONFIG$save_folder, "_plot_cph_vs_benchmark_NUTS2.pdf"),
-    width = 10, height = 7)
-for(nm in nuts2_plots) print(PLOT.list[[nm]])
-dev.off()
 
