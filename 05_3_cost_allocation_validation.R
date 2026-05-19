@@ -489,7 +489,7 @@ METRICS[,metric := factor(metric, levels = c("n", "mean_error", "mean_absolute_e
 "mean_absolute_percentage_error", "normalized_rmse_mean", "normalized_rmse_range", "correlation", "r_squared"))]
 
 EXCEL.list[["VALIDATION metrics"]] <- list(
-  "Metrics comparing cost estimation with benchmark" = dcast(METRICS, cost  ~ metric, value.var = "value"),
+  "Metrics comparing cost estimation with benchmark" = dcast(METRICS, TF14 + NUTS.res + cost  ~ metric, value.var = "value"),
   "Raw data" = copy(METRICS)
 )
 
