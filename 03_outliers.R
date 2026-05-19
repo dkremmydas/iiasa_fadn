@@ -51,7 +51,7 @@ GDX.list=list()
 
 CONFIG = list(
   #Where the database folder is
-  database_dir = "E:/iiasa_fadn/database",
+  database_dir = Sys.getenv("DATABASE_DIR", "database"),
 
   #what is the directory to load the data
   load_folder =  "02_convert_to_tables",
@@ -60,7 +60,7 @@ CONFIG = list(
   save_folder =  "03_outliers",
 
   #Where the external data is
-  external_data_dir="E:/iiasa_fadn/external_data",
+  external_data_dir = Sys.getenv("EXTERNAL_DATA_DIR", "external_data"),
 
   #Where to save a report file of this step
   report_file="_report.xlsx",
@@ -139,10 +139,29 @@ CONFIG = list(
 
 )
 
+if (file.exists("config.local.R")) {
+  source("config.local.R")
+}
+
 #Precedence of configuration:
 # 1. Command-line arguments (e.g. database_dir="your_database_dir")
 # 2. config.ini (if exists)
 # 3. Defaults in CONFIG list (as defined above)
+
+# Parse command-line arguments and update CONFIG
+## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
+args <- commandArgs(trailingOnly = TRUE)
+
+if (length(args) > 0) {
+  for (arg in args) {
+    if (grepl("=", arg)) {
+      key_value <- strsplit(arg, "=")[[1]]
+      key <- key_value[1]
+      value <- key_value[2]
+      CONFIG[[key]]=value;
+    }
+  }
+}
 
 #Parse config.ini and update CONFIG
 config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
@@ -157,19 +176,6 @@ if (file.exists(config_ini_path)) {
       value <- trimws(key_value[2])
       CONFIG[[key]] <- value
     }
-  }
-} 
-
-# Parse command-line arguments and update CONFIG
-## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
-args <- commandArgs(trailingOnly = TRUE)
-
-if (length(args) > 0) {
-  for (arg in args) {
-    key_value <- strsplit(arg, "=")[[1]]
-    key <- key_value[1]
-    value <- key_value[2]
-    CONFIG[[key]]=value;
   }
 }
 

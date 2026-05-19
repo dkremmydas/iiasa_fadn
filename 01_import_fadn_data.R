@@ -44,28 +44,47 @@ EXCEL.list=list()
 ##..[CONFIG] Any other script configuration not in parameters ----
 CONFIG = list(
   #Where the database folder is
-  database_dir = "E:/iiasa_fadn/database",
+  database_dir = Sys.getenv("DATABASE_DIR", "database"),
 
   #what is the directory to save the data from this step
   save_folder =  "01_fadn_rds",
 
   #Where the external data is
-  external_data_dir="E:/iiasa_fadn/external_data",
+  external_data_dir = Sys.getenv("EXTERNAL_DATA_DIR", "external_data"),
 
   #Where the fadn raw csv files are
-  fadn_raw_csv_dir="U:/SCIENTIFIC/FARM @ U/fadn",
+  fadn_raw_csv_dir = Sys.getenv("FADN_RAW_CSV_DIR", "fadn_raw_csv"),
 
   #The regular expression pattern to determine the files to load
-  fadn_import_regex="^[A-Z]{3}(201[4-9]|2020)\\.csv$",
+  fadn_import_regex = "^[A-Z]{3}(201[4-9]|2020)\\.csv$",
 
   #Where to save a report file of this step
   report_file="_report.xlsx"
 )
 
+if (file.exists("config.local.R")) {
+  source("config.local.R")
+}
+
 #Precedence of configuration:
 # 1. Command-line arguments (e.g. database_dir="your_database_dir")
 # 2. config.ini (if exists)
 # 3. Defaults in CONFIG list (as defined above)
+
+# Parse command-line arguments and update CONFIG
+## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
+args <- commandArgs(trailingOnly = TRUE)
+
+if (length(args) > 0) {
+  for (arg in args) {
+    if (grepl("=", arg)) {
+      key_value <- strsplit(arg, "=")[[1]]
+      key <- key_value[1]
+      value <- key_value[2]
+      CONFIG[[key]]=value;
+    }
+  }
+}
 
 #Parse config.ini and update CONFIG
 config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
@@ -80,19 +99,6 @@ if (file.exists(config_ini_path)) {
       value <- trimws(key_value[2])
       CONFIG[[key]] <- value
     }
-  }
-} 
-
-# Parse command-line arguments and update CONFIG
-## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
-args <- commandArgs(trailingOnly = TRUE)
-
-if (length(args) > 0) {
-  for (arg in args) {
-    key_value <- strsplit(arg, "=")[[1]]
-    key <- key_value[1]
-    value <- key_value[2]
-    CONFIG[[key]]=value;
   }
 }
 

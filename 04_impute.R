@@ -70,7 +70,7 @@ GDX.list=list()
 
 CONFIG = list(
   #Where the database folder is
-  database_dir = "E:/iiasa_fadn/database",
+  database_dir = Sys.getenv("DATABASE_DIR", "database"),
   
   #what is the directory to load the data
   load_folder =  "03_outliers",
@@ -79,7 +79,10 @@ CONFIG = list(
   save_folder =  "04_impute",
   
   #Where the external data is
-  external_data_dir="E:/iiasa_fadn/external_data",
+  external_data_dir = Sys.getenv("EXTERNAL_DATA_DIR", "external_data"),
+  
+  #GAMS Executable path
+  gams_executable = Sys.getenv("GAMS_EXECUTABLE", "C:/GAMS/52"),
   
   #Where to save a report file of this step
   report_file="_report.xlsx",
@@ -104,10 +107,29 @@ CONFIG = list(
   
 )
 
+if (file.exists("config.local.R")) {
+  source("config.local.R")
+}
+
 #Precedence of configuration:
 # 1. Command-line arguments (e.g. database_dir="your_database_dir")
 # 2. config.ini (if exists)
 # 3. Defaults in CONFIG list (as defined above)
+
+# Parse command-line arguments and update CONFIG
+## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
+args <- commandArgs(trailingOnly = TRUE)
+
+if (length(args) > 0) {
+  for (arg in args) {
+    if (grepl("=", arg)) {
+      key_value <- strsplit(arg, "=")[[1]]
+      key <- key_value[1]
+      value <- key_value[2]
+      CONFIG[[key]]=value;
+    }
+  }
+}
 
 #Parse config.ini and update CONFIG
 config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
@@ -122,19 +144,6 @@ if (file.exists(config_ini_path)) {
       value <- trimws(key_value[2])
       CONFIG[[key]] <- value
     }
-  }
-} 
-
-# Parse command-line arguments and update CONFIG
-## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
-args <- commandArgs(trailingOnly = TRUE)
-
-if (length(args) > 0) {
-  for (arg in args) {
-    key_value <- strsplit(arg, "=")[[1]]
-    key <- key_value[1]
-    value <- key_value[2]
-    CONFIG[[key]]=value;
   }
 }
 
@@ -204,11 +213,12 @@ message("Reading CAPRI t-series data")
 library(gdxrrw)
 igdx(CONFIG$gams_executable)
 
-tmp1 = read_from_many_gdxs(
-  symbol = "DATA",
-  gdxfile_patt = "E:/iiasa_fadn/external_data/capri_data/capreg2016/Capreg_tseries/*.gdx",
-  custom_colnames = c("NUTS","COLS","ROWS","YEAR")
-)$DATA
+gdx_files <- Sys.glob(file.path(CONFIG$external_data_dir, "capri_data/capreg2016/Capreg_tseries/*.gdx"))
+tmp1 <- rbindlist(lapply(gdx_files, function(f) {
+  dt <- as.data.table(droplevels(gdxrrw::rgdx.param(f, "DATA", compress=TRUE, useDomInfo=FALSE)))
+  setnames(dt, c("NUTS", "COLS", "ROWS", "YEAR", "value"))
+  dt
+}))
 
 tmp2 = merge(
   tmp1,

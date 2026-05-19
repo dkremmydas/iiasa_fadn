@@ -3,8 +3,12 @@
 
 #..[CONFIG] Any other script configuration not in parameters ----
 CONFIG = list(
-  database_dir = "E:/IFM_CAP2/Database2020"
+  database_dir = Sys.getenv("DATABASE_DIR", "database")
 )
+
+if (file.exists("config.local.R")) {
+  source("config.local.R")
+}
 
 # Parse command-line arguments and update CONFIG
 ## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"

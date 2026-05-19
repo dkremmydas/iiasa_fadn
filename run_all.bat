@@ -13,8 +13,11 @@ REM For example, to run only steps 1 and 3, set RUN_STEPS=1 3
 set "RUN_STEPS=1 2 3 4 5"
 
 REM Default database directory for bootstrapping
-set "DATABASE_DIR=E:\iiasa_fadn\database"
+set "DATABASE_DIR=database"
 
+if exist "config.local.bat" (
+  call "config.local.bat"
+)
 
 REM Load configuration from config.ini
 set "CONFIG_FILE=%DATABASE_DIR%\config.ini"
