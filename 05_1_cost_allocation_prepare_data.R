@@ -42,15 +42,9 @@ GDX.list <- list()
 ## ..[CONFIG] Any other script configuration not in parameters ----
 
 
-<<<<<<< HEAD
-CONFIG = list(
-  #Where the database folder is
-  database_dir = Sys.getenv("DATABASE_DIR", "database"),
-=======
 CONFIG <- list(
   # Where the database folder is
-  database_dir = "E:/iiasa_fadn/database",
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
+  database_dir = Sys.getenv("DATABASE_DIR", "database"),
 
   # what is the directory to load the data
   load_folder = "04_impute",
@@ -58,14 +52,10 @@ CONFIG <- list(
   # what is the directory to save the data from this step
   save_folder = "05_cost_allocation",
 
-<<<<<<< HEAD
-  #Where the external data is
+  # Where the external data is
   external_data_dir = Sys.getenv("EXTERNAL_DATA_DIR", "external_data"),
 
-  #The minimum observations to accept a cell for defining the yield quantiles
-=======
   # The minimum observations to accept a cell for defining the yield quantiles
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
   yield_cell_min_size = 60,
 
   # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data)
@@ -164,20 +154,15 @@ CONFIG <- list(
   report_file = "_report.xlsx"
 )
 
-<<<<<<< HEAD
 if (file.exists("config.local.R")) {
   source("config.local.R")
 }
 
-#Precedence of configuration:
-=======
 # Precedence of configuration:
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 # 1. Command-line arguments (e.g. database_dir="your_database_dir")
 # 2. config.ini (if exists)
 # 3. Defaults in CONFIG list (as defined above)
 
-<<<<<<< HEAD
 # Parse command-line arguments and update CONFIG
 ## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
 args <- commandArgs(trailingOnly = TRUE)
@@ -186,17 +171,14 @@ if (length(args) > 0) {
   for (arg in args) {
     if (grepl("=", arg)) {
       key_value <- strsplit(arg, "=")[[1]]
-      key <- key_value[1]
-      value <- key_value[2]
-      CONFIG[[key]]=value;
+      key <- trimws(key_value[1])
+      value <- trimws(key_value[2])
+      CONFIG[[key]] <- value
     }
   }
 }
 
-#Parse config.ini and update CONFIG
-=======
 # Parse config.ini and update CONFIG
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
 if (file.exists(config_ini_path)) {
   # Read the config file and update CONFIG
@@ -212,22 +194,7 @@ if (file.exists(config_ini_path)) {
   }
 }
 
-<<<<<<< HEAD
-=======
-# Parse command-line arguments and update CONFIG
-## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
-args <- commandArgs(trailingOnly = TRUE)
 
-if (length(args) > 0) {
-  for (arg in args) {
-    key_value <- strsplit(arg, "=")[[1]]
-    key <- key_value[1]
-    value <- key_value[2]
-    CONFIG[[key]] <- value
-  }
-}
-
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 
 print(CONFIG)
 
@@ -261,24 +228,14 @@ for (y in names(CONFIG$years)) {
 
 TABLE_AB <- merge(
   TABLE_AB,
-<<<<<<< HEAD
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir,"dictionary.xlsx"),sheet="ESC"))[,.(SIZC=ESC,ESC6.text=factor(ESC6.text))],
-  all.x=T,by="SIZC"
-=======
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), sheet = "ESC"))[, .(SIZC = ESC, ESC6.text = factor(ESC6.text))],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "ESC"))[, .(SIZC = ESC, ESC6.text = factor(ESC6.text))],
   all.x = T, by = "SIZC"
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 )
 
 TABLE_AB <- merge(
   TABLE_AB,
-<<<<<<< HEAD
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir,"dictionary.xlsx"),sheet="TF14"))[,.(TF14,TF3.text=factor(TF3.text))],
-  all.x=T,by="TF14"
-=======
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), sheet = "TF14"))[, .(TF14, TF3.text = factor(TF3.text))],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "TF14"))[, .(TF14, TF3.text = factor(TF3.text))],
   all.x = T, by = "TF14"
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 )
 
 
@@ -403,13 +360,8 @@ tmp3 <- melt(
 
 tmp4 <- merge(
   tmp3,
-<<<<<<< HEAD
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir,"dictionary.xlsx"),"TABLE_H"))[,.(cost_category=common.name,cost_descr=factor(paste0("(",code,") ",description)))],
-  all.x=T,by="cost_category"
-=======
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), "TABLE_H"))[, .(cost_category = common.name, cost_descr = factor(paste0("(", code, ") ", description)))],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), "TABLE_H"))[, .(cost_category = common.name, cost_descr = factor(paste0("(", code, ") ", description)))],
   all.x = T, by = "cost_category"
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 )
 
 
@@ -614,13 +566,8 @@ tmp1 <- rbindlist(use.names = T, list(
 
 tmp1 <- merge(
   tmp1,
-<<<<<<< HEAD
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir,"dictionary.xlsx"),"TABLE_H"))[,.(cost_category=common.name,cost_descr=factor(paste0("(",code,") ",description)))],
-  all.x=T,by="cost_category"
-=======
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), "TABLE_H"))[, .(cost_category = common.name, cost_descr = factor(paste0("(", code, ") ", description)))],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), "TABLE_H"))[, .(cost_category = common.name, cost_descr = factor(paste0("(", code, ") ", description)))],
   all.x = T, by = "cost_category"
->>>>>>> 90641c221bce959472cb6ff0e36a6707ce3e2567
 )
 
 tmp1[cost_category == "LABOR_VALUE", cost_descr := "The total of labour, including opportunity cost (euro); based on our own estimations"]

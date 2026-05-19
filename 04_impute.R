@@ -214,11 +214,11 @@ library(gdxrrw)
 igdx(CONFIG$gams_executable)
 
 gdx_files <- Sys.glob(file.path(CONFIG$external_data_dir, "capri_data/capreg2016/Capreg_tseries/*.gdx"))
-tmp1 <- rbindlist(lapply(gdx_files, function(f) {
-  dt <- as.data.table(droplevels(gdxrrw::rgdx.param(f, "DATA", compress=TRUE, useDomInfo=FALSE)))
-  setnames(dt, c("NUTS", "COLS", "ROWS", "YEAR", "value"))
-  dt
-}))
+tmp1 = read_from_many_gdxs(
+  symbol = "DATA",
+  gdxfile_patt = gdx_files,
+  custom_colnames = c("NUTS","COLS","ROWS","YEAR")
+ )$DATA
 
 tmp2 = merge(
   tmp1,
