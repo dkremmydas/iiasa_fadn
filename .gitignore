@@ -63,3 +63,5 @@ _drake/
 # Optional: ignore local config overrides
 config.local.*
 *.~gm
+
+.claude/
