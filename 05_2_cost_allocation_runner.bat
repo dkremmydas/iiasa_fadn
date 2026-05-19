@@ -1,6 +1,6 @@
 @echo off
 REM Set DATABASE_DIR from the first command-line argument
-set DATABASE_DIR=%1
+set "DATABASE_DIR=%~1"
 
 REM Example usage: echo the value
 echo
