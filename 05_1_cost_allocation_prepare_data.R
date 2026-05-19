@@ -1,4 +1,4 @@
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #'
 #' The purpose of this file is to allocate farm-level costs into the various cost categories
 #'
@@ -6,16 +6,14 @@
 #' Author: Dimitrios Kremmydas
 #' Created: 15/April/2026
 #'
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
 
+# Setup ----
+#' ------------------------------------------------------------------------------
 
 
-#Setup ----
-#'------------------------------------------------------------------------------
-
-
-#Necessary libraries
+# Necessary libraries
 library(data.table)
 library(ifmcapRtools)
 library(ggplot2)
@@ -23,7 +21,7 @@ library(ggplot2)
 
 
 
-#Add data to save to the debug excel here
+# Add data to save to the debug excel here
 #
 # Examples:
 #
@@ -36,108 +34,129 @@ library(ggplot2)
 #   "data 1" = copy(tmp1),
 #   "data 2" = copy(tmp2)
 # )
-EXCEL.list=list()
+EXCEL.list <- list()
 
-GDX.list=list()
-
-
-
-##..[CONFIG] Any other script configuration not in parameters ----
+GDX.list <- list()
 
 
-CONFIG = list(
-  #Where the database folder is
+## ..[CONFIG] Any other script configuration not in parameters ----
+
+
+CONFIG <- list(
+  # Where the database folder is
   database_dir = "E:/iiasa_fadn/database",
 
-  #what is the directory to load the data
-  load_folder =  "04_impute",
+  # what is the directory to load the data
+  load_folder = "04_impute",
 
-  #what is the directory to save the data from this step
-  save_folder =  "05_cost_allocation",
+  # what is the directory to save the data from this step
+  save_folder = "05_cost_allocation",
 
-  #The minimum observations to accept a cell for defining the yield quantiles
+  # The minimum observations to accept a cell for defining the yield quantiles
   yield_cell_min_size = 60,
 
+  # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data)
+  labour_type = "paid_labor", # options: "opportunity_cost" or "paid_labor"
 
-  #Costs groups in relation to allocation to crop/livestock sector
+
+  # Costs groups in relation to allocation to crop/livestock sector
   costs_groups = list(
-    costs_crop_spec= c("IPROT_V","ICRPOTH_V","IFERT_V","ISED_V"),
-    costs_lvst_spec = c("ILOTH_VET_V","ILVOTH_V","IVET_V","IPLTRFEDFPR_V","IPIGFEDFPR_V","ILVFEDFPR_V","IPLTRFEDPUR_V","IPIGFEDPUR_V","IGRFEDCRSPUR_V","IGRFEDCNCTRPUR_V"),
-    costs_to_allocate = c("ICNTR_V","IFULS_V","IELE_V","IHFULS_V","IWATR_V","LABOR_VALUE")
+    costs_crop_spec = c("IPROT_V", "ICRPOTH_V", "IFERT_V", "ISED_V"),
+    costs_lvst_spec = c("ILOTH_VET_V", "ILVOTH_V", "IVET_V", "IPLTRFEDFPR_V", "IPIGFEDFPR_V", "ILVFEDFPR_V", "IPLTRFEDPUR_V", "IPIGFEDPUR_V", "IGRFEDCRSPUR_V", "IGRFEDCNCTRPUR_V"),
+    costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE")
   ),
-  
-  #Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
+
+  # Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
   costs_to_crops = list(
-    "ICNTR_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG"
-    "IELE_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-               "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-               "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-               "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "IFULS_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "LABOR_VALUE"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                    "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                    "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                    "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "ICRPOTH_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                  "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                  "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                  "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "IFERT_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "IPROT_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "IWATR_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "ISED_V"=c("CARALNDSED","CARAOTH","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                  "CHEMP","CLEG","CMEDIC","CMZ","COAT","CPEA","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                  "CWHTD","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CRICE",
-                  "CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG","CNUT",,"CCITRFRUT","CFRUTTRPL"
-                                                                            #       "CAPL","CBERRY","CNURS","CPEACH","CPEAR","CWINE","CGRPTAB",
-                                                                            #        "COLV","COLVOIL",
-    "IHFULS_V"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                 "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                 "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                 "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG"),  #remove "CFLND","CRG","CGRSXRG",
-    "VALUE_ADDED"=c("CAPL","CARALNDSED","CARAOTH","CBERRY","CBRL","CCEROTH","CCRPOILOTH","CFLAX","CFLWOUT","CFODMZ","CFODOTH","CFODRTBR","CGRSTMP",
-                "CHEMP","CLEG","CMEDIC","CMZ","CNURS","COAT","CPEA","CPEACH","CPEAR","CPOT","CRAPE","CRYE","CSNFL","CSOYA","CSUGBT","CVEGMG","CVEGOF","CWHTC",
-                "CWHTD","CWINE","CCRPINDOTH","CCRPPROTOTH","CFLWUG","CGRPTAB","CHOP","CMUSH","CTOBAC","CCOTN","CLINSED","CLNTL","CNUT","CRICE","CCITRFRUT","CFRUTTRPL",
-                "COLV","COLVOIL","CRAISIN","CFIBOTH","CSUGCN","CVEGUG","CFLND","CRG","CGRSXRG")  #all activities 
-    
+    "ICNTR_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG"
+    "IELE_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "IFULS_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "LABOR_VALUE" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "ICRPOTH_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "IFERT_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "IPROT_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "IWATR_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "ISED_V" = c(
+      "CARALNDSED", "CARAOTH", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "COAT", "CPEA", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CRICE",
+      "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG","CNUT",,"CCITRFRUT","CFRUTTRPL"
+    #       "CAPL","CBERRY","CNURS","CPEACH","CPEAR","CWINE","CGRPTAB",
+    #        "COLV","COLVOIL",
+    "IHFULS_V" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
+    ), # remove "CFLND","CRG","CGRSXRG",
+    "VALUE_ADDED" = c(
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
+      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
+      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG", "CFLND", "CRG", "CGRSXRG"
+    ) # all activities
   ),
-  
-  #The years we are going to make input allocation estimations
+
+  # The years we are going to make input allocation estimations
   years = list(
     "2020" = c(2020),
     "2014-2020" = c(2014:2020)
   ),
-  
-  #Where to save the gdx file that contains the input data
+
+  # Where to save the gdx file that contains the input data
   hpd_input_data_gdx = "hpd_input_data.gdx",
 
-  #Where to save a report file of this step
-  report_file="_report.xlsx"
-
-
+  # Where to save a report file of this step
+  report_file = "_report.xlsx"
 )
 
-#Precedence of configuration:
+# Precedence of configuration:
 # 1. Command-line arguments (e.g. database_dir="your_database_dir")
 # 2. config.ini (if exists)
 # 3. Defaults in CONFIG list (as defined above)
 
-#Parse config.ini and update CONFIG
+# Parse config.ini and update CONFIG
 config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
 if (file.exists(config_ini_path)) {
   # Read the config file and update CONFIG
@@ -162,7 +181,7 @@ if (length(args) > 0) {
     key_value <- strsplit(arg, "=")[[1]]
     key <- key_value[1]
     value <- key_value[2]
-    CONFIG[[key]]=value;
+    CONFIG[[key]] <- value
   }
 }
 
@@ -171,103 +190,87 @@ print(CONFIG)
 
 
 ## Create directories ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-dir.create(file.path(CONFIG$database_dir,CONFIG$save_folder ), recursive = TRUE)
-
-
+dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder), recursive = TRUE)
 
 
-
-#Load data ----
-#'------------------------------------------------------------------------------
-
+# Load data ----
+#' ------------------------------------------------------------------------------
 
 
 ## [TABLE_AB] ----
 
-tmp1 = readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"table_AB.RDS"))[order(YEAR,decreasing = T)]
+tmp1 <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB.RDS"))[order(YEAR, decreasing = T)]
 
-TABLE_AB = list()
+TABLE_AB <- list()
 
-for(y in names(CONFIG$years)) {
-  
-  TABLE_AB = rbindlist(use.names = T,list(
-    
+for (y in names(CONFIG$years)) {
+  TABLE_AB <- rbindlist(use.names = T, list(
     TABLE_AB,
-    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,NUTS0=head(NUTS0,1),NUTS2=head(NUTS2,1),NUTS1=head(NUTS1,1),
-                                       TF14=head(TF14,1),TF8=head(TF8,1),SIZ6=head(SIZ6,1),SIZC=head(SIZC,1),
-                                       ORGANIC=head(ORGANIC,1),SYS02=head(SYS02,1)),by=ID]
-    
+    tmp1[YEAR %in% CONFIG$years[[y]]][, .(
+      YEAR = y, NUTS0 = head(NUTS0, 1), NUTS2 = head(NUTS2, 1), NUTS1 = head(NUTS1, 1),
+      TF14 = head(TF14, 1), TF8 = head(TF8, 1), SIZ6 = head(SIZ6, 1), SIZC = head(SIZC, 1),
+      ORGANIC = head(ORGANIC, 1), SYS02 = head(SYS02, 1)
+    ), by = ID]
   ))
-  
 }
 
-TABLE_AB = merge(
+TABLE_AB <- merge(
   TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),sheet="ESC"))[,.(SIZC=ESC,ESC6.text=factor(ESC6.text))],
-  all.x=T,by="SIZC"
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), sheet = "ESC"))[, .(SIZC = ESC, ESC6.text = factor(ESC6.text))],
+  all.x = T, by = "SIZC"
 )
 
-TABLE_AB = merge(
+TABLE_AB <- merge(
   TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),sheet="TF14"))[,.(TF14,TF3.text=factor(TF3.text))],
-  all.x=T,by="TF14"
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), sheet = "TF14"))[, .(TF14, TF3.text = factor(TF3.text))],
+  all.x = T, by = "TF14"
 )
-
 
 
 ## [TABLE_I] ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-tmp1 =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_I.RDS"))
+tmp1 <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "TABLE_I.RDS"))
 
 
-TABLE_I = list()
+TABLE_I <- list()
 
-for(y in names(CONFIG$years)) {
-  
-  TABLE_I = rbindlist(use.names = T,list(
-    
+for (y in names(CONFIG$years)) {
+  TABLE_I <- rbindlist(use.names = T, list(
     TABLE_I,
-    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,A=mean(A),TA=mean(TA),IRA=mean(IRA),PRQ=mean(PRQ),
-                                       SQ=mean(SQ),SV=mean(SV),OV=mean(OV),CV=mean(CV),
-                                       FUV=mean(FUV),FCV=mean(FCV),TO=mean(TO),YIELD=mean(YIELD),
-                                       PRICE=mean(PRICE)),by=.(ID,CROP)]
-    
+    tmp1[YEAR %in% CONFIG$years[[y]]][, .(
+      YEAR = y, A = mean(A), TA = mean(TA), IRA = mean(IRA), PRQ = mean(PRQ),
+      SQ = mean(SQ), SV = mean(SV), OV = mean(OV), CV = mean(CV),
+      FUV = mean(FUV), FCV = mean(FCV), TO = mean(TO), YIELD = mean(YIELD),
+      PRICE = mean(PRICE)
+    ), by = .(ID, CROP)]
   ))
-  
 }
-
 
 
 ## [TABLE_SE] ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-tmp1 =   readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_SE.RDS"))[,.(ID,YEAR,SE011,SE021,SE016,SE370,SE025,SE135,SE080,SE206)]
+tmp1 <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "TABLE_SE.RDS"))[, .(ID, YEAR, SE011, SE021, SE016, SE370, SE025, SE135, SE080, SE206)]
 
 
-TABLE_SE = list()
+TABLE_SE <- list()
 
-for(y in names(CONFIG$years)) {
-  
-  TABLE_SE = rbindlist(use.names = T,list(
-    
+for (y in names(CONFIG$years)) {
+  TABLE_SE <- rbindlist(use.names = T, list(
     TABLE_SE,
-    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,SE011=mean(SE011),SE021=mean(SE021),SE016=mean(SE016),SE370=mean(SE370),
-                                       SE025=mean(SE025),SE135=mean(SE135),SE080=mean(SE080),SE206=mean(SE206)
-                                       ),by=ID]
-    
+    tmp1[YEAR %in% CONFIG$years[[y]]][, .(
+      YEAR = y, SE011 = mean(SE011), SE021 = mean(SE021), SE016 = mean(SE016), SE370 = mean(SE370),
+      SE025 = mean(SE025), SE135 = mean(SE135), SE080 = mean(SE080), SE206 = mean(SE206)
+    ), by = ID]
   ))
-  
 }
 
 
-
-
-
 ## [WAGES] Wages ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 # SE011	Labour input	in hours
 # SE015	Unpaid labour input	in AWU
 # SE016	Unpaid labour input	in hours
@@ -275,143 +278,139 @@ for(y in names(CONFIG$years)) {
 # SE021	Paid labour Input	in hours
 #
 
-tmp1 = merge(
-  TABLE_SE[,.(ID,YEAR,labor.all=SE011,labour.paid=SE021,labor.unpaid=SE016,wages.paid=SE370,wage=SE370/SE021)],
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS1,NUTS2,TF14,TF8)],
-  by=c("ID","YEAR")
+tmp1 <- merge(
+  TABLE_SE[, .(ID, YEAR, labor.all = SE011, labour.paid = SE021, labor.unpaid = SE016, wages.paid = SE370, wage = SE370 / SE021)],
+  TABLE_AB[, .(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14, TF8)],
+  by = c("ID", "YEAR")
 )
 
-#merge the median for NUTS1-TF14-YEAR with original data
-tmp2 = cascaded_aggregation(
+# merge the median for NUTS1-TF14-YEAR with original data
+tmp2 <- cascaded_aggregation(
   cascade_dt = tmp1,
   cascade_value_col = "wage",
   cascade_functions = "median",
   cascade_hierarchy = list(
-    c("YEAR","NUTS0","NUTS1","TF14"),
-    c("YEAR","NUTS0","TF14"),
-    c("YEAR","NUTS0"),
+    c("YEAR", "NUTS0", "NUTS1", "TF14"),
+    c("YEAR", "NUTS0", "TF14"),
+    c("YEAR", "NUTS0"),
     c("YEAR")
   )
 )
-setnames(tmp2,"median","wage.aggr")
+setnames(tmp2, "median", "wage.aggr")
 
 
-
-#do the cascade; get the final table with wages
-tmp3 = merge(
+# do the cascade; get the final table with wages
+tmp3 <- merge(
   tmp1,
   tmp2,
-  c("YEAR","NUTS0","NUTS1","TF14"),
-  all.x=T
+  c("YEAR", "NUTS0", "NUTS1", "TF14"),
+  all.x = T
 )
 
 
-tmp3[is.infinite(wage),wage:=NA]
-tmp3[!is.na(wage),":="(source="own",wage.final=wage)]
-tmp3[is.na(wage),":="(source=source_group,wage.final=wage.aggr)]
+tmp3[is.infinite(wage), wage := NA]
+tmp3[!is.na(wage), ":="(source = "own", wage.final = wage)]
+tmp3[is.na(wage), ":="(source = source_group, wage.final = wage.aggr)]
 
-#correct cases where labour.paid==0 & wages.paid>0
+# correct cases where labour.paid==0 & wages.paid>0
 ## impute the hours of labour.paid
-tmp3[labour.paid==0 & wages.paid>0,labour.paid:=wages.paid/wage.final]
+tmp3[labour.paid == 0 & wages.paid > 0, labour.paid := wages.paid / wage.final]
 
 
-WAGES = tmp3[,.(ID,YEAR,labor.all,labour.paid,labor.unpaid,wages.paid,wage.used=wage.final)]
-
+WAGES <- tmp3[, .(ID, YEAR, labor.all, labour.paid, labor.unpaid, wages.paid, wage.used = wage.final)]
 
 
 ## [TABLE_H] ----
-#'------------------------------------------------------------------------------
-#'Costs with all labour cost (including opportunity cost of labor)
+#' ------------------------------------------------------------------------------
+#' Costs with all labour cost (including opportunity cost of labor)
 
 
-tmp1 =   melt(
-  readRDS(file.path(CONFIG$database_dir,CONFIG$load_folder,"/TABLE_H.RDS"))[,-c("SOURCE_FILE")],
-  id.vars = c("ID","YEAR"),
+tmp1 <- melt(
+  readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "/TABLE_H.RDS"))[, -c("SOURCE_FILE")],
+  id.vars = c("ID", "YEAR"),
   variable.name = "cost_category"
 )
 
 
-tmp2 = list()
+tmp2 <- list()
 
-for(y in names(CONFIG$years)) {
-  
-  tmp2 = rbindlist(use.names = T,list(
-    
+for (y in names(CONFIG$years)) {
+  tmp2 <- rbindlist(use.names = T, list(
     tmp2,
-    tmp1[YEAR%in%CONFIG$years[[y]]][,.(YEAR=y,value=mean(value)),by=.(ID,cost_category)]
-    
+    tmp1[YEAR %in% CONFIG$years[[y]]][, .(YEAR = y, value = mean(value)), by = .(ID, cost_category)]
   ))
-  
 }
 
 
-
-tmp3 = melt(
-  dcast(tmp2,ID+YEAR~cost_category),
-  id.vars=c("ID","YEAR"),
+tmp3 <- melt(
+  dcast(tmp2, ID + YEAR ~ cost_category),
+  id.vars = c("ID", "YEAR"),
   variable.name = "cost_category"
-)[value>0]
+)[value > 0]
 
-tmp4 = merge(
+tmp4 <- merge(
   tmp3,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),"TABLE_H"))[,.(cost_category=common.name,cost_descr=factor(paste0("(",code,") ",description)))],
-  all.x=T,by="cost_category"
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), "TABLE_H"))[, .(cost_category = common.name, cost_descr = factor(paste0("(", code, ") ", description)))],
+  all.x = T, by = "cost_category"
 )
 
 
-#add foreign+family labor cost
-TABLE_H = rbindlist(use.names=T,list(
-
-  tmp4,
-
-  WAGES[,.(cost_category="WAGE_PER_HOUR",ID,YEAR,value=wage.used,cost_descr="The wage (euro per hour); based on our own estimations")],
-
-  WAGES[,.(cost_category="LABOR_VALUE",ID,YEAR,value=labor.all*wage.used,cost_descr="The total of labour, including opportunity cost (euro); based on our own estimations")]
-
-
-))
-
+# add foreign+family labor cost depending on the configuration;
+# if opportunity cost, we add the total labour (paid+unpaid) multiplied by the wage;
+# if paid labor, we add only the paid labor multiplied by the wage.
+# We also add the wage per hour as a separate cost category in both cases, as it is used for the allocation of other costs and it is interesting to see its distribution across farms and countries.
+if (CONFIG$labour_type == "opportunity_cost") {
+  TABLE_H <- rbindlist(use.names = T, list(
+    tmp4,
+    WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = wage.used, cost_descr = "The wage (euro per hour); based on our own estimations")],
+    WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = labor.all * wage.used, cost_descr = "The total of labour, including opportunity cost (euro); based on our own estimations")]
+  ))
+} else if (CONFIG$labour_type == "paid_labor") {
+  TABLE_H <- rbindlist(use.names = T, list(
+    tmp4,
+    WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = ifelse(labour.paid > 0, wages.paid / labour.paid, NA), cost_descr = "The wage (euro per hour); based on FADN data")],
+    WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = wages.paid, cost_descr = "The total of labour, only paid (euro); based on TABLE H data from FADN")]
+  ))
+}
 
 
 ## [UNDER_GLASS] Farms with crops under glass ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-UNDER_GLASS = TABLE_I[CROP%in%c("CFLWUG","CVEGUG"),.(TO.under_glass=sum(TO)),by=.(ID,YEAR)]
-
+UNDER_GLASS <- TABLE_I[CROP %in% c("CFLWUG", "CVEGUG"), .(TO.under_glass = sum(TO)), by = .(ID, YEAR)]
 
 
 ### ..[IRRIGATED] Farms with irrigated crops ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-IRRIGATED = TABLE_I[,.(A.irrigated=sum(IRA)),by=.(ID,YEAR)]
+IRRIGATED <- TABLE_I[, .(A.irrigated = sum(IRA)), by = .(ID, YEAR)]
 
 
 # Split costs between crop and livestock sectors ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #' Take the ratio of the sum of the costs of each overhead category between the crop and the animal sector and use them as allocation key (per NUTS0 and ECS). We term this approach as MED.
 #'
 #' In both cases, if a farm has only crop or only animals, all costs are allocated to the corresponding category
 
 
 ## [COST_DATA_FOR_ALLOC] The cost data ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-tmp1 =  merge(
-  TABLE_H[cost_category%in%CONFIG$costs_groups$costs_to_allocate],
-  TABLE_AB[,.(ID,YEAR,NUTS0,TF14,ESC6=SIZ6,SYS02)],
-  by=c("ID","YEAR")
+tmp1 <- merge(
+  TABLE_H[cost_category %in% CONFIG$costs_groups$costs_to_allocate],
+  TABLE_AB[, .(ID, YEAR, NUTS0, TF14, ESC6 = SIZ6, SYS02)],
+  by = c("ID", "YEAR")
 )
 
-COST_DATA_FOR_ALLOC = merge(
+COST_DATA_FOR_ALLOC <- merge(
   tmp1,
-  TABLE_SE[,.(ID,YEAR,uaa=SE025,TO.crop=SE135,lsu=SE080,TO.lvst=SE206)],
-  all.x=T,by=c("ID","YEAR")
+  TABLE_SE[, .(ID, YEAR, uaa = SE025, TO.crop = SE135, lsu = SE080, TO.lvst = SE206)],
+  all.x = T, by = c("ID", "YEAR")
 )
-
 
 
 ## [TABLE_H_med] The allocation based n MED approach  ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #' ratios of the sum of costs between TF14 related to crop sector versus the ones related to animals
 #'
 #' x+y=value
@@ -420,792 +419,601 @@ COST_DATA_FOR_ALLOC = merge(
 #' ... x = value-y
 
 
-tmp1 = merge(
-  TABLE_H[cost_category%in%CONFIG$costs_groups$costs_to_allocate],
-  TABLE_AB[,.(ID,YEAR,NUTS0,TF3.text,ESC6=SIZ6,SYS02)],
-  by=c("ID","YEAR")
+tmp1 <- merge(
+  TABLE_H[cost_category %in% CONFIG$costs_groups$costs_to_allocate],
+  TABLE_AB[, .(ID, YEAR, NUTS0, TF3.text, ESC6 = SIZ6, SYS02)],
+  by = c("ID", "YEAR")
 )
 
-tmp2 = dcast(
-  tmp1[,.(value=sum(value*SYS02)),by=.(TF3.text,ESC6,NUTS0,YEAR,cost_category)],
-  YEAR+ESC6+NUTS0+cost_category~TF3.text,fill=0
-)[,alloc:=`Crop sector`/`Animal sector`]
+tmp2 <- dcast(
+  tmp1[, .(value = sum(value * SYS02)), by = .(TF3.text, ESC6, NUTS0, YEAR, cost_category)],
+  YEAR + ESC6 + NUTS0 + cost_category ~ TF3.text,
+  fill = 0
+)[, alloc := `Crop sector` / `Animal sector`]
 
 
-EXCEL.list[["CROP LVST ALLOCATION table"]] = copy(tmp2)
+EXCEL.list[["CROP LVST ALLOCATION table"]] <- copy(tmp2)
 
-tmp3 = merge(
+tmp3 <- merge(
   COST_DATA_FOR_ALLOC,
-  tmp2[,.(YEAR,NUTS0,ESC6,cost_category,alloc)],
-  all.x=T,by=c("YEAR","NUTS0","ESC6","cost_category")
+  tmp2[, .(YEAR, NUTS0, ESC6, cost_category, alloc)],
+  all.x = T, by = c("YEAR", "NUTS0", "ESC6", "cost_category")
 )
 
-tmp3 = merge(
+tmp3 <- merge(
   tmp3,
-  UNDER_GLASS,all.x=T,by=c("ID","YEAR")
-)[is.na(TO.under_glass),TO.under_glass:=0]
+  UNDER_GLASS,
+  all.x = T, by = c("ID", "YEAR")
+)[is.na(TO.under_glass), TO.under_glass := 0]
 
 
-tmp3 = merge(
+tmp3 <- merge(
   tmp3,
-  IRRIGATED,all.x=T,by=c("ID","YEAR")
-)[is.na(A.irrigated),A.irrigated:=0]
+  IRRIGATED,
+  all.x = T, by = c("ID", "YEAR")
+)[is.na(A.irrigated), A.irrigated := 0]
 
 
-#farms that are both crop and livestock
-tmp3[lsu>0 & uaa>0 & TO.crop!=0 & TO.lvst!=0,":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]
+# farms that are both crop and livestock
+tmp3[lsu > 0 & uaa > 0 & TO.crop != 0 & TO.lvst != 0, ":="(value.lvst = value / (1 + alloc), value.crop = value * alloc / (1 + alloc))]
 
-#farms that are only crop
-tmp3[lsu==0 & uaa>0 & TO.crop!=0 & TO.lvst==0,":="(value.lvst=0,value.crop=value)]
+# farms that are only crop
+tmp3[lsu == 0 & uaa > 0 & TO.crop != 0 & TO.lvst == 0, ":="(value.lvst = 0, value.crop = value)]
 
-#farms that are only livestock
-tmp3[lsu>0 & uaa==0 & TO.crop==0 & TO.lvst!=0,":="(value.lvst=value,value.crop=0)]
+# farms that are only livestock
+tmp3[lsu > 0 & uaa == 0 & TO.crop == 0 & TO.lvst != 0, ":="(value.lvst = value, value.crop = 0)]
 
 
 #' Heating fuel cost (5030)
 #' If there is both crop+livestock and no Under_GLASS crop, we assign it to the livestock sector
-tmp3[cost_category=="IHFULS_V" & TO.lvst>0 & TO.under_glass==0 & TO.crop>0,":="(value.lvst=value,value.crop=0)]
+tmp3[cost_category == "IHFULS_V" & TO.lvst > 0 & TO.under_glass == 0 & TO.crop > 0, ":="(value.lvst = value, value.crop = 0)]
 
 
 #' Water cost (5040)
 #' If there is both crop+livestock and no Irrigated crops, we assign it to the livestock sector
-tmp3[cost_category=="IWATR_V" & TO.lvst>0 & A.irrigated==0 & TO.crop>0,":="(value.lvst=value,value.crop=0)]
+tmp3[cost_category == "IWATR_V" & TO.lvst > 0 & A.irrigated == 0 & TO.crop > 0, ":="(value.lvst = value, value.crop = 0)]
 
 
+# farms that have problems
+tmp3[is.na(value.lvst) & TO.lvst > 0 & TO.crop > 0, ":="(value.lvst = value / (1 + alloc), value.crop = value * alloc / (1 + alloc))]
 
-#farms that have problems
-tmp3[is.na(value.lvst) & TO.lvst>0 & TO.crop>0, ":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]
+tmp3[is.na(value.lvst) & TO.lvst < 0 & TO.crop > 0, ":="(value.lvst = 0, value.crop = value)]
 
-tmp3[is.na(value.lvst) & TO.lvst<0 & TO.crop>0, ":="(value.lvst=0,value.crop=value)]
+tmp3[is.na(value.lvst) & TO.lvst > 0 & TO.crop < 0, ":="(value.lvst = value, value.crop = 0)]
 
-tmp3[is.na(value.lvst) & TO.lvst>0 & TO.crop<0, ":="(value.lvst=value,value.crop=0)]
+tmp3[is.na(value.lvst) & TO.lvst > 0 & TO.crop == 0, ":="(value.lvst = value, value.crop = 0)]
 
-tmp3[is.na(value.lvst) & TO.lvst>0 & TO.crop==0, ":="(value.lvst=value,value.crop=0)]
+tmp3[is.na(value.lvst) & TO.lvst == 0 & TO.crop > 0, ":="(value.lvst = 0, value.crop = value)]
 
-tmp3[is.na(value.lvst) & TO.lvst==0 & TO.crop>0, ":="(value.lvst=0,value.crop=value)]
+tmp3[is.na(value.lvst) & TO.lvst == 0 & lsu == 0 & uaa > 0, ":="(value.lvst = 0, value.crop = value)]
 
-tmp3[is.na(value.lvst) & TO.lvst==0 & lsu==0 & uaa>0, ":="(value.lvst=0,value.crop=value)]
+tmp3[is.na(value.lvst) & TO.crop == 0 & uaa == 0, ":="(value.lvst = value, value.crop = 0)]
 
-tmp3[is.na(value.lvst) & TO.crop==0 & uaa==0, ":="(value.lvst=value,value.crop=0)]
+tmp3[is.na(value.lvst), ":="(value.lvst = value / (1 + alloc), value.crop = value * alloc / (1 + alloc))]
 
-tmp3[is.na(value.lvst) , ":="(value.lvst=value/(1+alloc),value.crop=value*alloc/(1+alloc))]
-
-tmp3[is.na(value.lvst) , ":="(value.lvst=0.5*value,value.crop=0.5*value)]    #alloc is undefined
-
-
-#farms with alloc=inf (all goes to crop)
-tmp3[is.infinite(alloc),":="(value.lvst=0,value.crop=value)]
-
-#farms with alloc=0 (all goes to lvst)
-tmp3[alloc==0,":="(value.lvst=value,value.crop=0)]
-
-cat("\nNumber of farms without allocation: ", nrow(tmp3[is.na(value.lvst)]),"\n")
+tmp3[is.na(value.lvst), ":="(value.lvst = 0.5 * value, value.crop = 0.5 * value)] # alloc is undefined
 
 
+# farms with alloc=inf (all goes to crop)
+tmp3[is.infinite(alloc), ":="(value.lvst = 0, value.crop = value)]
 
-TABLE_H_med = rbindlist(use.names=T,list(
+# farms with alloc=0 (all goes to lvst)
+tmp3[alloc == 0, ":="(value.lvst = value, value.crop = 0)]
 
-  tmp3[,.(ID,YEAR,cost_category,value,value.crop,value.lvst)],   #allocated
+cat("\nNumber of farms without allocation: ", nrow(tmp3[is.na(value.lvst)]), "\n")
 
-  TABLE_H[cost_category%in%CONFIG$costs_groups$costs_crop_spec,
-          .(ID,YEAR,cost_category,value,value.crop=value,value.lvst=0)],
 
-  TABLE_H[cost_category%in%CONFIG$costs_groups$costs_lvst_spec,
-          .(ID,YEAR,cost_category,value,value.crop=0,value.lvst=value)],
+TABLE_H_med <- rbindlist(use.names = T, list(
+  tmp3[, .(ID, YEAR, cost_category, value, value.crop, value.lvst)], # allocated
 
-  TABLE_H[!cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,
-                              CONFIG$costs_groups$costs_lvst_spec,
-                              CONFIG$costs_groups$costs_to_allocate),
-          .(ID,YEAR,cost_category,value,value.crop=0,value.lvst=0)]
-
+  TABLE_H[
+    cost_category %in% CONFIG$costs_groups$costs_crop_spec,
+    .(ID, YEAR, cost_category, value, value.crop = value, value.lvst = 0)
+  ],
+  TABLE_H[
+    cost_category %in% CONFIG$costs_groups$costs_lvst_spec,
+    .(ID, YEAR, cost_category, value, value.crop = 0, value.lvst = value)
+  ],
+  TABLE_H[
+    !cost_category %in% c(
+      CONFIG$costs_groups$costs_crop_spec,
+      CONFIG$costs_groups$costs_lvst_spec,
+      CONFIG$costs_groups$costs_to_allocate
+    ),
+    .(ID, YEAR, cost_category, value, value.crop = 0, value.lvst = 0)
+  ]
 ))
 
-#check that the original TABLE_H and the new one has the same number of row
-message("\nOriginal TABLE_H nrow = ",nrow(TABLE_H))
-message("\nTABLE_H_med nrow = ",nrow(TABLE_H_med),"\n")
-
+# check that the original TABLE_H and the new one has the same number of row
+message("\nOriginal TABLE_H nrow = ", nrow(TABLE_H))
+message("\nTABLE_H_med nrow = ", nrow(TABLE_H_med), "\n")
 
 
 ## Analysis - Cost per hectare against benchmark -----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
 
-tmp1 =  rbindlist(use.names=T,list(
+tmp1 <- rbindlist(use.names = T, list(
+  # crop sector
 
-
-  #crop sector
-
-  COST_DATA_FOR_ALLOC[ uaa>0 & TO.crop>0 & lsu==0 & TO.lvst==0,.(ID,cost_category,YEAR,sector="crop",method="BENCH",value=value/uaa)],
-
+  COST_DATA_FOR_ALLOC[uaa > 0 & TO.crop > 0 & lsu == 0 & TO.lvst == 0, .(ID, cost_category, YEAR, sector = "crop", method = "BENCH", value = value / uaa)],
   merge(
-    TABLE_H_med[cost_category%in%CONFIG$costs_to_allocate],
-    TABLE_SE[,.(ID,YEAR,uaa=SE025)],
-    all.x=T,by=c("ID","YEAR")
-  )[ uaa>0 ,.(ID,cost_category,YEAR,sector="crop",method="MED",value=value.crop/uaa)],
+    TABLE_H_med[cost_category %in% CONFIG$costs_to_allocate],
+    TABLE_SE[, .(ID, YEAR, uaa = SE025)],
+    all.x = T, by = c("ID", "YEAR")
+  )[uaa > 0, .(ID, cost_category, YEAR, sector = "crop", method = "MED", value = value.crop / uaa)],
 
 
+  # animal sector
 
-  #animal sector
-
-  COST_DATA_FOR_ALLOC[uaa==0 & TO.crop==0 & lsu>0 & TO.lvst>0,.(ID,cost_category,YEAR,sector="animal",method="BENCH",value=value/lsu)],
-
+  COST_DATA_FOR_ALLOC[uaa == 0 & TO.crop == 0 & lsu > 0 & TO.lvst > 0, .(ID, cost_category, YEAR, sector = "animal", method = "BENCH", value = value / lsu)],
   merge(
-    TABLE_H_med[cost_category%in%CONFIG$costs_to_allocate],
-    TABLE_SE[,.(ID,YEAR,lsu=SE080)],
-    all.x=T,by=c("ID","YEAR")
-  )[ lsu>0 ,.(ID,cost_category,YEAR,sector="animal",method="MED",value=value.lvst/lsu)]
-
-
-
+    TABLE_H_med[cost_category %in% CONFIG$costs_to_allocate],
+    TABLE_SE[, .(ID, YEAR, lsu = SE080)],
+    all.x = T, by = c("ID", "YEAR")
+  )[lsu > 0, .(ID, cost_category, YEAR, sector = "animal", method = "MED", value = value.lvst / lsu)]
 ))
 
-tmp1 = merge(
+tmp1 <- merge(
   tmp1,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data,"dictionary.xlsx"),"TABLE_H"))[,.(cost_category=common.name,cost_descr=factor(paste0("(",code,") ",description)))],
-  all.x=T,by="cost_category"
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), "TABLE_H"))[, .(cost_category = common.name, cost_descr = factor(paste0("(", code, ") ", description)))],
+  all.x = T, by = "cost_category"
 )
 
-tmp1[cost_category=="LABOR_VALUE",cost_descr:="The total of labour, including opportunity cost (euro); based on our own estimations"]
+tmp1[cost_category == "LABOR_VALUE", cost_descr := "The total of labour, including opportunity cost (euro); based on our own estimations"]
 
 
-EXCEL.list[["CROP LVST ALLOCATION bench"]] = list()
+EXCEL.list[["CROP LVST ALLOCATION bench"]] <- list()
 
-EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (all quantiles)"]]=
-
+EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (all quantiles)"]] <-
   melt(
-    tmp1[,as.list(quantile(value,c(0.25,0.50,0.75))),by=.(YEAR,sector,method,cost_descr)],
-    id.vars =c("YEAR","sector","cost_descr","method"),variable.name = "Q"
+    tmp1[, as.list(quantile(value, c(0.25, 0.50, 0.75))), by = .(YEAR, sector, method, cost_descr)],
+    id.vars = c("YEAR", "sector", "cost_descr", "method"), variable.name = "Q"
   )
 
 
-EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (median)"]]=
-
+EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark values (median)"]] <-
   dcast(
-    tmp1[,as.list(quantile(value,c(0.50))),by=.(YEAR,sector,method,cost_descr)],
-    YEAR+sector+cost_descr~method,value.var="50%"
+    tmp1[, as.list(quantile(value, c(0.50))), by = .(YEAR, sector, method, cost_descr)],
+    YEAR + sector + cost_descr ~ method,
+    value.var = "50%"
   )
-
-
-
-
-
 
 
 # IFMCAP approach ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
 
 ## Prepare data  ----
-#'------------------------------------------------------------------------------
-
+#' ------------------------------------------------------------------------------
 
 
 ### [FARM_COSTS] ----
 ### [FARMS_VALUE_ADDED_NEGATIVE] ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #' Farm COSTS
 #' We will also add VALUE_ADDED here as an artificial input_Category
 
-tmp1 = TABLE_H_med[cost_category%in%c(CONFIG$costs_groups$costs_crop_spec,CONFIG$costs_groups$costs_to_allocate),
-                         .(ID,YEAR,cost_category,cost=value.crop)]
+tmp1 <- TABLE_H_med[
+  cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate),
+  .(ID, YEAR, cost_category, cost = value.crop)
+]
 
 
+# Find value added
+tmp2 <- merge(
+  tmp1[, .(TC = sum(cost)), by = .(YEAR, ID)],
+  TABLE_I[, .(TO = sum(TO)), by = .(YEAR, ID)],
+  by = c("ID", "YEAR")
+)[, VALUE_ADDED := TO - TC]
 
-#Find value added
-tmp2 = merge(
-  tmp1[,.(TC=sum(cost)),by=.(YEAR,ID)],
-  TABLE_I[,.(TO=sum(TO)),by=.(YEAR,ID)],
-  by=c("ID","YEAR")
-)[,VALUE_ADDED:=TO-TC]
-
-FARMS_VALUE_ADDED_NEGATIVE = tmp2[VALUE_ADDED<0,.(ID,YEAR)]
+FARMS_VALUE_ADDED_NEGATIVE <- tmp2[VALUE_ADDED < 0, .(ID, YEAR)]
 
 
-FARM_COSTS = rbindlist(use.names=T,list(
-  anti_join_dt(tmp1,FARMS_VALUE_ADDED_NEGATIVE),
+FARM_COSTS <- rbindlist(use.names = T, list(
+  anti_join_dt(tmp1, FARMS_VALUE_ADDED_NEGATIVE),
   anti_join_dt(
-               tmp2[,.(ID,YEAR,cost_category="VALUE_ADDED",cost=VALUE_ADDED)],
-               FARMS_VALUE_ADDED_NEGATIVE
+    tmp2[, .(ID, YEAR, cost_category = "VALUE_ADDED", cost = VALUE_ADDED)],
+    FARMS_VALUE_ADDED_NEGATIVE
   )
 ))
 
 
-
-
 ### [FARM_ΤΟ] ----
-#'------------------------------------------------------------------------------
-#' Farm TO depends on the cost category we are referring 
-#' 
+#' ------------------------------------------------------------------------------
+#' Farm TO depends on the cost category we are referring
+#'
 
-tmp1 = list()
+tmp1 <- list()
 
-for(cost in unique(FARM_COSTS$cost_category)) {
-  
-  tmp1[[cost]] = TABLE_I[CROP%in%CONFIG$costs_to_crops[[cost]],.(TO=sum(TO)),by=.(ID,YEAR)][,cost_category:=cost]
-  
+for (cost in unique(FARM_COSTS$cost_category)) {
+  tmp1[[cost]] <- TABLE_I[CROP %in% CONFIG$costs_to_crops[[cost]], .(TO = sum(TO)), by = .(ID, YEAR)][, cost_category := cost]
 }
 
-FARM_TO = rbindlist(tmp1)
-
-
-
+FARM_TO <- rbindlist(tmp1)
 
 
 ### [RHO_DATA] ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #' The rho = [cost per category] / [total output of relevant production]
-#' 
+#'
 
-RHO_DATA = merge(
+RHO_DATA <- merge(
   FARM_COSTS,
-  anti_join_dt(FARM_TO,FARMS_VALUE_ADDED_NEGATIVE),
-  by=c("ID","YEAR","cost_category")
-  
+  anti_join_dt(FARM_TO, FARMS_VALUE_ADDED_NEGATIVE),
+  by = c("ID", "YEAR", "cost_category")
 )
 
-RHO_DATA[,cost.perc:=cost/TO]
-
-
-
+RHO_DATA[, cost.perc := cost / TO]
 
 
 ### [THETA_PRIOR] The prior input output coefficient ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #' The main data table we will use for the prior calculation
 
 
-tmp2 = merge(
+tmp2 <- merge(
   RHO_DATA,
-  TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
-  all.x=T,by=c("ID","YEAR")
+  TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14, ORGANIC, w = SYS02)],
+  all.x = T, by = c("ID", "YEAR")
 )
 
 
-#Bring together the crops
-tmp3 = merge(
-  anti_join_dt(TABLE_I[,.(ID,YEAR,CROP)],FARMS_VALUE_ADDED_NEGATIVE),
-  tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, w)],
-  by=c("ID","YEAR"),
+# Bring together the crops
+tmp3 <- merge(
+  anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
+  tmp2[, .(ID, YEAR, cost_category, cost.perc, NUTS0, NUTS2, TF14, w)],
+  by = c("ID", "YEAR"),
   allow.cartesian = T
 )
 
-#Compute the weighted average theta coefficient
+# Compute the weighted average theta coefficient
 # Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
 
-THETA_PRIOR=cascaded_aggregation(
+THETA_PRIOR <- cascaded_aggregation(
   cascade_dt = tmp3,
   cascade_value_col = "cost.perc",
   cascade_function = "weighted.mean",
   cascade_weight_col = "w",
   cascade_threshold_N = 3,
   cascade_hierarchy = list(
-    c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
-    c("YEAR","NUTS0","TF14","CROP","cost_category"),
-    c("YEAR","NUTS0","CROP","cost_category"),
-    c("NUTS0","CROP","cost_category")
+    c("YEAR", "NUTS0", "NUTS2", "TF14", "CROP", "cost_category"),
+    c("YEAR", "NUTS0", "TF14", "CROP", "cost_category"),
+    c("YEAR", "NUTS0", "CROP", "cost_category"),
+    c("NUTS0", "CROP", "cost_category")
   ),
   verbose = T
 )
 
 
-
 ### [THETA_SD] The prior input output coefficient ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 #' The main data table we will use for the prior calculation
 
 
-#Create the dt that was used to get the mean
-tmp1 = merge(
+# Create the dt that was used to get the mean
+tmp1 <- merge(
   RHO_DATA,
-  anti_join_dt(TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],FARMS_VALUE_ADDED_NEGATIVE),
-  all.x=T,by=c("ID","YEAR")
+  anti_join_dt(TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14, ORGANIC, w = SYS02)], FARMS_VALUE_ADDED_NEGATIVE),
+  all.x = T, by = c("ID", "YEAR")
 )
 
-tmp2 = merge(
-  anti_join_dt(TABLE_I[,.(ID,YEAR,CROP)],FARMS_VALUE_ADDED_NEGATIVE),
-  tmp1[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, w)],
-  by=c("ID","YEAR"),
+tmp2 <- merge(
+  anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
+  tmp1[, .(ID, YEAR, cost_category, cost.perc, NUTS0, NUTS2, TF14, w)],
+  by = c("ID", "YEAR"),
   allow.cartesian = T
 )
 
-#add the theta prior
-tmp3 = merge(
+# add the theta prior
+tmp3 <- merge(
   tmp2,
-  THETA_PRIOR[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_prior=weighted.mean)],
-  by=c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category")
+  THETA_PRIOR[, .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category, theta_prior = weighted.mean)],
+  by = c("YEAR", "NUTS0", "NUTS2", "TF14", "CROP", "cost_category")
 )
 
 
-#estimate the sd
-tmp4 = tmp3[,.(theta_prior=head(theta_prior,1),theta_var=sum(w*(cost.perc-theta_prior)^2)/(sum(w)-1)),by=c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category")]
-tmp4[,theta_sd := sqrt(theta_var)]
+# estimate the sd
+tmp4 <- tmp3[, .(theta_prior = head(theta_prior, 1), theta_var = sum(w * (cost.perc - theta_prior)^2) / (sum(w) - 1)), by = c("YEAR", "NUTS0", "NUTS2", "TF14", "CROP", "cost_category")]
+tmp4[, theta_sd := sqrt(theta_var)]
 
 kable_print(
-  caption="CHECK: Number of records with NA sd (should be zero)",
-  tmp4[is.na(theta_sd),.N]
+  caption = "CHECK: Number of records with NA sd (should be zero)",
+  tmp4[is.na(theta_sd), .N]
 )
 
-THETA_SD = tmp4[!is.na(theta_sd),.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category,theta_sd)]
-
+THETA_SD <- tmp4[!is.na(theta_sd), .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category, theta_sd)]
 
 
 ## HPD data ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
 
 ### Sets ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
 
 #### 'year' ----
-#'------------------------------------------------------------------------------
-#'years 
+#' ------------------------------------------------------------------------------
+#' years
 
-GDX.list[["year"]] = list(
+GDX.list[["year"]] <- list(
   domains = c("year"),
-  ts =  paste0("years"),
-  data = unique(THETA_PRIOR[,.(YEAR)])
+  ts = paste0("years"),
+  data = unique(THETA_PRIOR[, .(YEAR)])
 )
-
 
 
 #### 'f' ----
-#'------------------------------------------------------------------------------
-#'farms 
+#' ------------------------------------------------------------------------------
+#' farms
 
-GDX.list[["f"]] = list(
+GDX.list[["f"]] <- list(
   domains = c("f"),
-  ts =  paste0("farms"),
-  data = unique(TABLE_AB[,.(ID)])
+  ts = paste0("farms"),
+  data = unique(TABLE_AB[, .(ID)])
 )
-
-
 
 
 #### 'k' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' input categories including value added
 
-GDX.list[["k"]] = list(
+GDX.list[["k"]] <- list(
   domains = c("k"),
-  ts =  paste0("input categories including value added"),
-  data = data.table(k=unique(THETA_PRIOR$cost_category))
+  ts = paste0("input categories including value added"),
+  data = data.table(k = unique(THETA_PRIOR$cost_category))
 )
 
 
-
 #### 'i' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' production activities
 
-GDX.list[["i"]] = list(
+GDX.list[["i"]] <- list(
   domains = c("i"),
-  ts =  paste0("production activities"),
-  data = unique(THETA_PRIOR[,.(CROP)])
+  ts = paste0("production activities"),
+  data = unique(THETA_PRIOR[, .(CROP)])
 )
 
 
 #### 'nuts0' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' nuts0
 
-GDX.list[["nuts0"]] = list(
+GDX.list[["nuts0"]] <- list(
   domains = c("nuts0"),
-  ts =  paste0("NUTS0"),
-  data = unique(TABLE_AB[,.(NUTS0)])
+  ts = paste0("NUTS0"),
+  data = unique(TABLE_AB[, .(NUTS0)])
 )
 
 
 #### 'nuts2' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' nuts2
 
-GDX.list[["nuts2"]] = list(
+GDX.list[["nuts2"]] <- list(
   domains = c("nuts2"),
-  ts =  paste0("NUTS2"),
-  data = unique(TABLE_AB[,.(NUTS2)])
+  ts = paste0("NUTS2"),
+  data = unique(TABLE_AB[, .(NUTS2)])
 )
-
 
 
 #### 'tf14' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' tf14
 
-GDX.list[["tf14"]] = list(
+GDX.list[["tf14"]] <- list(
   domains = c("tf14"),
-  ts =  paste0("TF14"),
-  data = unique(TABLE_AB[,.(TF14)])
+  ts = paste0("TF14"),
+  data = unique(TABLE_AB[, .(TF14)])
 )
 
 
-
 #### 'year_f' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year
 
-GDX.list[["year_f"]] = list(
-  domains = c("year","f"),
-  ts =  paste0("farm to years"),
-  data = anti_join_dt(TABLE_AB[,.(YEAR,ID)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["year_f"]] <- list(
+  domains = c("year", "f"),
+  ts = paste0("farm to years"),
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
 #### 'year_f_organic' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year to organic status
 
-GDX.list[["year_f_organic"]] = list(
-  domains = c("year","f","ORGANIC"),
-  ts =  paste0("farm to years to ORGANIC status"),
-  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,ORGANIC)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["year_f_organic"]] <- list(
+  domains = c("year", "f", "ORGANIC"),
+  ts = paste0("farm to years to ORGANIC status"),
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, ORGANIC)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
 #### 'year_f_tf14' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year to tf14
 
-GDX.list[["year_f_tf14"]] = list(
-  domains = c("year","f","TF14"),
-  ts =  paste0("farm to years to TF14"),
-  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,TF14)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["year_f_tf14"]] <- list(
+  domains = c("year", "f", "TF14"),
+  ts = paste0("farm to years to TF14"),
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, TF14)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
 #### 'year_f_nuts2' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year to nuts2
 
-GDX.list[["year_f_nuts2"]] = list(
-  domains = c("year","f","NUTS2"),
-  ts =  paste0("farm to years to NUTS2"),
-  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,NUTS2)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["year_f_nuts2"]] <- list(
+  domains = c("year", "f", "NUTS2"),
+  ts = paste0("farm to years to NUTS2"),
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS2)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
 #### 'year_f_nuts0' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year to nuts0
 
-GDX.list[["year_f_nuts0"]] = list(
-  domains = c("year","f","NUTS0"),
-  ts =  paste0("farm to years to NUTS0"),
-  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,NUTS0)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["year_f_nuts0"]] <- list(
+  domains = c("year", "f", "NUTS0"),
+  ts = paste0("farm to years to NUTS0"),
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
 #### 'year_f_i' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year to activity
 
-GDX.list[["year_f_i"]] = list(
-  domains = c("year","f","i"),
-  ts =  paste0("farm to years to activity"),
-  data = unique(anti_join_dt(TABLE_I[,.(YEAR,ID,CROP)],FARMS_VALUE_ADDED_NEGATIVE))
+GDX.list[["year_f_i"]] <- list(
+  domains = c("year", "f", "i"),
+  ts = paste0("farm to years to activity"),
+  data = unique(anti_join_dt(TABLE_I[, .(YEAR, ID, CROP)], FARMS_VALUE_ADDED_NEGATIVE))
 )
 
 
 #### 'year_f_k' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm to year to cost
 
-GDX.list[["year_f_k"]] = list(
-  domains = c("year","f","k"),
-  ts =  paste0("farm to years to cost"),
-  data = unique(RHO_DATA[,.(YEAR,ID,cost_category)])
+GDX.list[["year_f_k"]] <- list(
+  domains = c("year", "f", "k"),
+  ts = paste0("farm to years to cost"),
+  data = unique(RHO_DATA[, .(YEAR, ID, cost_category)])
 )
 
 
 #### 'year_nuts0_nuts2' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' year and nuts0 to nuts2
 
-GDX.list[["year_nuts0_nuts2"]] = list(
-  domains = c("year","nuts0","nuts2"),
-  ts =  paste0("farm to years to NUTS2"),
-  data = unique(TABLE_AB[,.(YEAR,NUTS0,NUTS2)])
+GDX.list[["year_nuts0_nuts2"]] <- list(
+  domains = c("year", "nuts0", "nuts2"),
+  ts = paste0("farm to years to NUTS2"),
+  data = unique(TABLE_AB[, .(YEAR, NUTS0, NUTS2)])
 )
 
 
-
 #### 'year_nuts0_nuts2_tf14' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' year and nuts0 to nuts2 and tf14
 
-GDX.list[["year_nuts0_nuts2_tf14"]] = list(
-  domains = c("year","nuts0","nuts2","tf14"),
-  ts =  paste0("farm to years to NUTS2"),
-  data = unique(TABLE_AB[,.(YEAR,NUTS0,NUTS2,TF14)])
+GDX.list[["year_nuts0_nuts2_tf14"]] <- list(
+  domains = c("year", "nuts0", "nuts2", "tf14"),
+  ts = paste0("farm to years to NUTS2"),
+  data = unique(TABLE_AB[, .(YEAR, NUTS0, NUTS2, TF14)])
 )
 
 
 #### 'year_nuts0_nuts2_tf14_i_k' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' year and nuts0 to nuts2 and tf14 and activities and k
 
-GDX.list[["year_nuts0_nuts2_tf14_i_k"]] = list(
-  domains = c("year","nuts0","nuts2","tf14","i","k"),
-  ts =  paste0("year and nuts0 to nuts2 and tf14 and activities and k"),
+GDX.list[["year_nuts0_nuts2_tf14_i_k"]] <- list(
+  domains = c("year", "nuts0", "nuts2", "tf14", "i", "k"),
+  ts = paste0("year and nuts0 to nuts2 and tf14 and activities and k"),
   data = merge(
-    
     merge(
-     RHO_DATA[,.(ID,YEAR,cost_category)],
-     TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14)],
-     all.x=T,by=c("ID","YEAR")
-    ), 
-    anti_join_dt(TABLE_I[,.(ID,YEAR,CROP)],FARMS_VALUE_ADDED_NEGATIVE),
-    by=c("ID","YEAR"),
+      RHO_DATA[, .(ID, YEAR, cost_category)],
+      TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14)],
+      all.x = T, by = c("ID", "YEAR")
+    ),
+    anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
+    by = c("ID", "YEAR"),
     allow.cartesian = T
-  )[,.(YEAR,NUTS0,NUTS2,TF14,CROP,cost_category)]
+  )[, .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category)]
 )
 
 
 #### 'year_f_nuts0_nuts2_tf14' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' year and nuts0 to nuts2 and tf14
 
-GDX.list[["year_f_nuts0_nuts2_tf14"]] = list(
-  domains = c("year","f","nuts0","nuts2","tf14"),
-  ts =  paste0("farm to years to NUTS and TF14"),
-  data = unique(anti_join_dt(TABLE_AB[,.(YEAR,ID,NUTS0,NUTS2,TF14)],FARMS_VALUE_ADDED_NEGATIVE))
+GDX.list[["year_f_nuts0_nuts2_tf14"]] <- list(
+  domains = c("year", "f", "nuts0", "nuts2", "tf14"),
+  ts = paste0("farm to years to NUTS and TF14"),
+  data = unique(anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0, NUTS2, TF14)], FARMS_VALUE_ADDED_NEGATIVE))
 )
 
 
 ### Parameters ----
-#'------------------------------------------------------------------------------
-
+#' ------------------------------------------------------------------------------
 
 
 #### 'y(year,f,i)' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' output value of activity i on farm f
 
-GDX.list[["y"]] = list(
-  domains = c("year","f","i"),
-  ts =  paste0("output value of activity i on farm f"),
-  data = anti_join_dt(TABLE_I[,.(YEAR,ID,CROP,TO)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["y"]] <- list(
+  domains = c("year", "f", "i"),
+  ts = paste0("output value of activity i on farm f"),
+  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, TO)], FARMS_VALUE_ADDED_NEGATIVE)
 )
-
-
 
 
 #### 'c(year,f,k)' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' observed farm-level cost for input category k
 
 
-GDX.list[["c"]] = list(
-  domains = c("year","f","k"),
-  ts =  paste0("observed farm-level cost for input category k"),
-  data = FARM_COSTS[,.(YEAR,ID,cost_category,cost)]
+GDX.list[["c"]] <- list(
+  domains = c("year", "f", "k"),
+  ts = paste0("observed farm-level cost for input category k"),
+  data = FARM_COSTS[, .(YEAR, ID, cost_category, cost)]
 )
-
 
 
 #### 'beta0(year,k,i)' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' prior mean of input-output coefficient
 
-GDX.list[["beta0"]] = list(
-  domains = c("year","nuts2","tf14","k","i"),
-  ts =  paste0("the theta prior"),
-  data = THETA_PRIOR[,.(YEAR,NUTS2,TF14,cost_category,CROP,`weighted.mean`)]
+GDX.list[["beta0"]] <- list(
+  domains = c("year", "nuts2", "tf14", "k", "i"),
+  ts = paste0("the theta prior"),
+  data = THETA_PRIOR[, .(YEAR, NUTS2, TF14, cost_category, CROP, `weighted.mean`)]
 )
-
 
 
 #### 'sd0(year,k,i)' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' prior standard deviation of coefficient
 
-GDX.list[["sd0"]] = list(
-  domains = c("year","nuts2","tf14","k","i"),
-  ts =  paste0("the standard deviation of the theta prior"),
-  data = THETA_SD[,.(YEAR,NUTS2,TF14,cost_category,CROP,theta_sd)]
+GDX.list[["sd0"]] <- list(
+  domains = c("year", "nuts2", "tf14", "k", "i"),
+  ts = paste0("the standard deviation of the theta prior"),
+  data = THETA_SD[, .(YEAR, NUTS2, TF14, cost_category, CROP, theta_sd)]
 )
-
 
 
 #### 'w(year,f)' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' farm sampling weight
 
 
-GDX.list[["w"]] = list(
-  domains = c("year","f"),
-  ts =  paste0("farm sampling weight"),
-  data = anti_join_dt(TABLE_AB[,.(YEAR,ID,SYS02)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["w"]] <- list(
+  domains = c("year", "f"),
+  ts = paste0("farm sampling weight"),
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, SYS02)], FARMS_VALUE_ADDED_NEGATIVE)
 )
-
-
 
 
 #### 'actlvl(year,f,i)' ----
-#'------------------------------------------------------------------------------ 
+#' ------------------------------------------------------------------------------
 #' observed activity level (ha, head, etc.) for unit cost recovery
 
-GDX.list[["actlvl"]] = list(
-  domains = c("year","f","i"),
-  ts =  paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
-  data = anti_join_dt(TABLE_I[,.(YEAR,ID,CROP,A)],FARMS_VALUE_ADDED_NEGATIVE)
+GDX.list[["actlvl"]] <- list(
+  domains = c("year", "f", "i"),
+  ts = paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
+  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, A)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
-
-
-
-
-
-
-
-#' # New Yield intensity approach approach ----
-#' #'------------------------------------------------------------------------------
-#' 
-#' 
-#' 
-#' 
-#' 
-#' ## [YIELD_QUANTILE] ----
-#' #'------------------------------------------------------------------------------
-#' #' The quantile of yields for each crop
-#' 
-#' tmp1 = merge(
-#'   TABLE_I[,.(ID,YEAR,CROP,YIELD)],
-#'   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
-#'   all.x=T,by=c("ID","YEAR")
-#' )
-#' 
-#' 
-#' YIELD_QUANTILE = cascaded_aggregation(
-#'   cascade_dt = tmp1,
-#'   cascade_functions = "quantile",
-#'   cascade_value_col = "YIELD",
-#'   cascade_threshold_N = 5,
-#'   cascade_quantile_prob = c(0.33,0.66),
-#'   cascade_hierarchy = list(
-#'     c("YEAR","NUTS0","NUTS2","ORGANIC","CROP"),
-#'     c("YEAR","NUTS0","ORGANIC","CROP"),
-#'     c("NUTS0","ORGANIC","CROP"),
-#'     c("NUTS0","CROP")
-#'   ),
-#'   verbose = T
-#' )
-#' 
-#' EXCEL.list[["YIELD_QUANTILE"]] = list(
-#' 
-#'   "Distribution of number of farms per cell" = attr(YIELD_QUANTILE,"cascade_source_stats")
-#' 
-#' )
-#' 
-#' 
-#' 
-#' ## [TABLE_I_WITH_QUANTILES] ----
-#' #'------------------------------------------------------------------------------
-#' 
-#' tmp1 = merge(
-#'   TABLE_I[,.(ID,YEAR,CROP,YIELD)],
-#'   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,ORGANIC)],
-#'   all.x=T,by=c("ID","YEAR")
-#' )
-#' 
-#' tmp2 = merge(
-#'   tmp1,
-#'   YIELD_QUANTILE,
-#'   all.x=T,
-#'   by=c("YEAR","CROP","NUTS0","NUTS2","ORGANIC")
-#' )
-#' 
-#' tmp2[,YIELD.q:=ifelse(YIELD<q33,"Q0-Q33",ifelse(YIELD<=q66,"Q33-Q66","Q66-Q100"))]
-#' 
-#' 
-#' TABLE_I_WITH_QUANTILES = merge(
-#'   TABLE_I,
-#'   tmp2[,.(ID,YEAR,CROP,YIELD.q)],
-#'   all.x=T,
-#'   by=c("ID","YEAR","CROP")
-#' )
-#' 
-#' 
-#' kable_print(
-#'   caption = "CHECK: Number of NA Yield.q (should be zero)",
-#'   TABLE_I_WITH_QUANTILES[is.na(YIELD.q)]
-#' )
-#' 
-#' 
-#' 
-#' 
-#' 
-#' 
-#' 
-#' ## [PRIOR_DATA_ifmcap] The ifmcap approach ----
-#' #'------------------------------------------------------------------------------
-#' #' The main data table we will use for the prior calculation
-#' 
-#' tmp1 = merge(
-#'   FARM_COSTS,
-#'   FARM_TO,
-#'   by=c("ID","YEAR","cost_category"), all.x=T
-#' 
-#' )
-#' 
-#' tmp1[,cost.perc:=cost/TO]
-#' 
-#' 
-#' #exclude all farms-years that have at least one cot category > TO
-#' id_year_exclude = unique(tmp1[cost>TO,.(ID_YEAR = paste0(ID,"_",YEAR))])
-#' 
-#' tmp2=tmp1[!paste0(ID,"_",YEAR) %in% id_year_exclude$ID_YEAR]
-#' 
-#' tmp2 = merge(
-#'   tmp2,
-#'   TABLE_AB[,.(ID,YEAR,NUTS0,NUTS2,TF14,ORGANIC,w=SYS02)],
-#'   all.x=T,by=c("ID","YEAR")
-#' )
-#' 
-#' 
-#' #Bring together the crops
-#' tmp3 = merge(
-#'   TABLE_I_WITH_QUANTILES[,.(ID,YEAR,CROP)],
-#'   tmp2[,.(ID,YEAR,cost_category,cost.perc , NUTS0 , NUTS2, TF14, ORGANIC ,       w)],
-#'   by=c("ID","YEAR"),
-#'   allow.cartesian = T
-#' )
-#' 
-#' #Compute the weighted average theta coefficient
-#' # Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
-#' 
-#' PRIOR_DATA_ifmcap=cascaded_aggregation(
-#'   cascade_dt = tmp3,
-#'   cascade_value_col = "cost.perc",
-#'   cascade_function = "weighted.mean",
-#'   cascade_weight_col = "w",
-#'   cascade_threshold_N = 3,
-#'   cascade_hierarchy = list(
-#'     c("YEAR","NUTS0","NUTS2","TF14","ORGANIC","CROP","cost_category"),
-#'     c("YEAR","NUTS0","NUTS2","TF14","CROP","cost_category"),
-#'     c("YEAR","NUTS0","TF14","CROP","cost_category"),
-#'     c("YEAR","NUTS0","CROP","cost_category")
-#'   ),
-#'   verbose = T
-#' )
-#' 
-#' 
-#' 
-#' 
-
-
-
-
-
-
-
-
-
-
 # Save data ----
-#'------------------------------------------------------------------------------
+#' ------------------------------------------------------------------------------
 
-save_to_gdx(GDX.list,file.path(CONFIG$database_dir,CONFIG$save_folder,CONFIG$hpd_input_data_gdx))
+save_to_gdx(GDX.list, file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$hpd_input_data_gdx))
 
-save_to_excel(EXCEL.list,file.path(CONFIG$database_dir,CONFIG$save_folder,"_report.xlsx"))
-
+save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_report.xlsx"))
