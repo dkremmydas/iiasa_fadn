@@ -36,7 +36,7 @@ message("--------------------------------------------------")
 message("Running 05_2_cost_allocation_runner.bat")
 db_dir <- Sys.getenv("DATABASE_DIR", "database")
 code_dir <- Sys.getenv("CODE_DIR", ".")
-runner_script <- file.path(code_dir, "05_2_cost_allocation_runner.bat")
+runner_script <- normalizePath(file.path(code_dir, "05_2_cost_allocation_runner.bat"), mustWork = FALSE)
 
 if (file.exists(runner_script)) {
   system2("cmd.exe", args = c("/c", runner_script, db_dir))
