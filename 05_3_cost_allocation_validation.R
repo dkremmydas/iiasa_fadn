@@ -167,6 +167,21 @@ if (file.exists(config_ini_path)) {
   }
 }
 
+# Resolve validation_path dynamically using external_data_dir if the default relative path doesn't exist
+if (CONFIG$validation_path == "external_data/validation_data_v2.xlsx" && !file.exists(CONFIG$validation_path) && !is.null(CONFIG$external_data_dir)) {
+  # If validation_data_v2.xlsx is in the parent folder of external_data_dir (standard case)
+  parent_dir <- dirname(CONFIG$external_data_dir)
+  candidate_path <- file.path(parent_dir, "validation_data_v2.xlsx")
+  if (file.exists(candidate_path)) {
+    CONFIG$validation_path <- candidate_path
+  } else {
+    # Fallback to external_data_dir if it's inside
+    candidate_path2 <- file.path(CONFIG$external_data_dir, "validation_data_v2.xlsx")
+    if (file.exists(candidate_path2)) {
+      CONFIG$validation_path <- candidate_path2
+    }
+  }
+}
 
 print(CONFIG)
 
@@ -223,7 +238,7 @@ tmp1 = read_from_many_gdxs(
 
 
 tmp1 = merge(
-  COST_RESULTS,TABLE_AB,
+  tmp1,TABLE_AB,
   by=c("ID","YEAR")
 )
 

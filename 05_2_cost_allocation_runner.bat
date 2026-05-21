@@ -2,8 +2,11 @@
 REM Set DATABASE_DIR from the first command-line argument
 set "DATABASE_DIR=%~1"
 
+REM Convert DATABASE_DIR to an absolute path
+for %%I in ("%DATABASE_DIR%") do set "DATABASE_DIR=%%~fI"
+
 REM Example usage: echo the value
-echo
+echo.
 echo DATABASE_DIR is set to: %DATABASE_DIR%
 
 REM Load configuration from config.ini
@@ -41,7 +44,7 @@ for %%i in (%NUTS0_LIST%) do (
     REM Loop over each year
     for %%j in (%YEARS_LIST%) do (
         REM Append the command line to the file
-        echo :::%gams_executable% %code_dir%/05_2_cost_allocation_hpd.gms --RUN_NUTS0="%%i" --RUN_YEAR="%%j" --CONTROLLED=1 --HPD_DATA_GDX="%DATABASE_DIR%\05_cost_allocation\hpd_input_data.gdx" --OUTPUT_GDX="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.gdx" curdir="%CODE_DIR%" procDirPath="%DATABASE_DIR%" o=Nul lo=2 >> "%OUTPUT_FILE%"
+        echo :::%gams_executable% %code_dir%/05_2_cost_allocation_hpd.gms --RUN_NUTS0="%%i" --RUN_YEAR="%%j" --CONTROLLED=1 --HPD_DATA_GDX="%DATABASE_DIR%\05_cost_allocation\hpd_input_data.gdx" --OUTPUT_GDX="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.gdx" curdir="%CODE_DIR%" procDirPath="%DATABASE_DIR%" o=Nul lo=2 lf="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.log" >> "%OUTPUT_FILE%"
     )
 
 )
