@@ -113,7 +113,9 @@ echo.
 
 
 REM Ask the user to manually add the DATABASE_DIR as an environmental variable named IIASA_FADN_DATABASE_DIR
-echo Please set environment variable IIASA_FADN_DATABASE_DIR to %DATABASE_DIR%
+echo You can set environment variable IIASA_FADN_DATABASE_DIR to %DATABASE_DIR% 
+echo     to avoid having to specify the database_dir in command-line arguments when running the R scripts.
+
 
 endlocal
 exit /b 0
