@@ -44,7 +44,7 @@ GDX.list <- list()
 
 CONFIG <- list(
   # Where the database folder is
-  database_dir = Sys.getenv("DATABASE_DIR", "database"),
+  database_dir = "E:/iiasa_fadn/database",
 
   # what is the directory to load the data
   load_folder = "04_impute",
@@ -58,15 +58,15 @@ CONFIG <- list(
   # The minimum observations to accept a cell for defining the yield quantiles
   yield_cell_min_size = 60,
 
-  # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data)
-  labour_type = "paid_labor", # options: "opportunity_cost" or "paid_labor"
+  # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data) or none (in this case, we will not include any labor cost in the allocation and we will not add the wage as a separate cost category)
+  labour_type = "none", # options: "opportunity_cost" or "paid_labor" or "none"
 
 
   # Costs groups in relation to allocation to crop/livestock sector
   costs_groups = list(
     costs_crop_spec = c("IPROT_V", "ICRPOTH_V", "IFERT_V", "ISED_V"),
     costs_lvst_spec = c("ILOTH_VET_V", "ILVOTH_V", "IVET_V", "IPLTRFEDFPR_V", "IPIGFEDFPR_V", "ILVFEDFPR_V", "IPLTRFEDPUR_V", "IPIGFEDPUR_V", "IGRFEDCRSPUR_V", "IGRFEDCNCTRPUR_V"),
-    costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE")
+    costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE")  
   ),
 
   # Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
@@ -158,10 +158,11 @@ if (file.exists("config.local.R")) {
   source("config.local.R")
 }
 
-# Precedence of configuration:
-# 1. Command-line arguments (e.g. database_dir="your_database_dir")
-# 2. config.ini (if exists)
-# 3. Defaults in CONFIG list (as defined above)
+# Precedence of configuration (1 is higher, 4 is lower):
+# 1. Enviromnment variables (e.g. DATABASE_DIR, EXTERNAL_DATA_DIR)
+# 2. Command-line arguments (e.g. database_dir="your_database_dir")
+# 3. config.ini (if exists)
+# 4. Defaults in CONFIG list of the R script (as defined above)
 
 # Parse command-line arguments and update CONFIG
 ## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
@@ -194,9 +195,21 @@ if (file.exists(config_ini_path)) {
   }
 }
 
+# Read environment variables and update CONFIG
+env_vars <- list(
+  database_dir = "IIASA_FADN_DATABASE_DIR", 
+  external_data_dir =  "IIASA_FADN_EXTERNAL_DATA_DIR"
+)
+for (var in names(env_vars)) {
+  if (!Sys.getenv(env_vars[[var]]) == "") {
+    CONFIG[[var]] <- Sys.getenv(env_vars[[var]])
+  }
+}
 
 
 print(CONFIG)
+
+
 
 
 ## Create directories ----
@@ -381,6 +394,12 @@ if (CONFIG$labour_type == "opportunity_cost") {
     WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = ifelse(labour.paid > 0, wages.paid / labour.paid, NA), cost_descr = "The wage (euro per hour); based on FADN data")],
     WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = wages.paid, cost_descr = "The total of labour, only paid (euro); based on TABLE H data from FADN")]
   ))
+} else if (CONFIG$labour_type == "none") {
+  TABLE_H <- rbindlist(use.names = T, list(
+    tmp4
+  ))
+} else {
+  stop("Invalid labour_type in CONFIG. Please choose one of 'opportunity_cost', 'paid_labor', or 'none'.")
 }
 
 
