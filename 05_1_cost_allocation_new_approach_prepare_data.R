@@ -2,11 +2,20 @@
 #'
 #' The purpose of this file is to allocate farm-level costs into the various cost categories
 #' 
-#' It does by using cost ratios
+#' i activities, j costs, q yield quantiles
+#' g group of activities (e.g cereals, cotton, oranges-lemons, etc ) that have similar cost structure
+#' HPD:
+#' 
+#' priors:
+#' - for each i, {share of total cost for activity i} -> {share of total output for activity i}  (it comes from the observed output values)
+#' - for each j,jj, ratio of cost of i,j / cost of ii,j  (e.g. cost of fertilizers in trees is twice as the cost of fertilizers on arable land)
 #'
+#' Constraints:
+#' - Farm level: for each j, {sum of all estimated costs over activities} = {observed cost}
+#' - NUTS2 level: costs for specific i,j should be {lower,higher} than for the same i,j of different yield class
 #'
 #' Author: Dimitrios Kremmydas
-#' Created: 15/April/2026
+#' Created: 26/April/2026
 #'
 #'------------------------------------------------------------------------------
 
