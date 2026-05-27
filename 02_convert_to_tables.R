@@ -70,7 +70,7 @@ CONFIG = list(
   external_data_dir = "E:/iiasa_fadn/external_data",
 
   #Where the fadn raw csv files are
-  fadn_metadata = "E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R",
+  fadn_metadata = "%external_data_dir%/raw_data_codes.inc.2020.R",
 
   #Where to save a report file of this step
   report_file="_report.xlsx"

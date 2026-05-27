@@ -13,8 +13,17 @@
 #' 6. Correlation: The correlation coefficient between the estimated costs and the benchmark costs, to measure the strength of the linear relationship.
 #' 7. R-squared: The proportion of variance in the benchmark costs that is explained by the estimated costs, to measure the goodness of fit.
 #' 
+#' We use two different sets of validatiob/benchmark data:
+#' 1. Bnechmark from the joint paper between IIASA and JRC
+#' 2. global_agricost
+#'
 #' We also compare the ranges of the cost estimations (q25-q75) with the ranges of the benchmark (q25-q75) 
 #' and we count the number of farms that have a cost different from twice the benchmark (estimate > 2*benchmark or estimate < 0.5*benchmark).
+#' 
+#' 
+#'   TODO:
+#'  - Estimate quantity of input per hectare by dividing the estimation per hectare to an assumed price of the input. Take prices from eurostat or capri
+#'  - 
 #'
 #'
 #' Author: Dimitrios Kremmydas
@@ -371,8 +380,15 @@ COST_ESTIMATES <- merge(
 )
 
 
+## [GLOBAL_AGRICOST_DATA] ----
+#' ------------------------------------------------------------------------------
+#' This is a validation set 
+
+
 ## [VALIDATION_DATA] ----
 #' ------------------------------------------------------------------------------
+#' Source of the validation data is the cost allocation paper that was prepared jointly between IIASA and JRC and 
+ 
 tmp1 <- data.table(
   openxlsx::read.xlsx(file.path(CONFIG$validation_path),
     sheet = "validation_data_v2"
