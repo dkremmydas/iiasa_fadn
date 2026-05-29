@@ -134,12 +134,12 @@ CONFIG <- list(
       "CPOT" # Potatoes
     ),
     fodder_and_grassland = c(
-      "CFLND", # Fallow land
+      #"CFLND", # Fallow land
       "CFODRTBR", # Fodder roots and brassicas
       "CFODMZ", # Green maize
       "CFODOTH", # Other plants harvested green
-      "CGRSXRG", # Pasture and meadow
-      "CRG", # Rough grazing / permanent grassland
+      #"CGRSXRG", # Pasture and meadow
+      #"CRG", # Rough grazing / permanent grassland
       "CGRSTMP" # Temporary grass
     ),
     open_field_vegetables_and_flowers = c(
@@ -349,6 +349,10 @@ TABLE_H <- rbindlist(use.names = T, list(
   WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = wage.used)],
   WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = labor.all * wage.used)]
 ))
+
+
+
+
 
 
 ## [UNDER_GLASS] Farms with crops under glass ----
@@ -765,6 +769,50 @@ EXCEL.list[["CROPS_TO_COST_GROUPS"]] <- dcast(
 
 ## Save data for the optimization
 #' ------------------------------------------------------------------------------
+#' The optimization will be done at the farm level, so we need to create the necessary data for that. We will create a list of data.tables, one for each set of data that we need for the optimization. We will then save this list as an RDS file that can be loaded in the optimization script.
+#' 
+
+
+
+
+### [FARMS_TO_EXCLUDE] ----
+#' ------------------------------------------------------------------------------
+
+FARMS_TO_EXCLUDE <- unique(
+  rbindlist(use.names = T, list(
+    #' We will exclude farms that have livestock
+    TABLE_SE[, .(ID, YEAR, lsu = SE080)][lsu > 0, .(ID, YEAR)],
+
+    #' We will also exclude farms with losses (revenues - costs < 0)
+    merge(
+      TABLE_I[, .(TO = sum(PRICE * YIELD * A)), by = .(ID, YEAR)],
+      TABLE_H_med[cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec), .(COSTS = sum(value.crop)), by = .(ID, YEAR)],
+      by = c("ID", "YEAR")
+    )[(TO-COSTS)<0,.(ID, YEAR)]
+  ))
+)
+
+tmp1 = merge(FARMS_TO_EXCLUDE, TABLE_AB[, .(ID, YEAR, NUTS0, TF14)], by = c("ID", "YEAR"))
+
+EXCEL.list[["FARMS_TO_EXCLUDE"]] <- list(
+  "Farms to exclude per NUTS0" = merge(
+    tmp1[, .N, by = NUTS0],
+    TABLE_AB[, .N, by = NUTS0],
+    by = "NUTS0"
+  )[, .(NUTS0, N_excluded = N.x, N_total = N.y, share = round(N.x / N.y, 3))],
+  "Farms to exclude per TF14" = merge(
+    tmp1[, .N, by = TF14],
+    TABLE_AB[, .N, by = TF14],
+    by = "TF14"
+  )[, .(TF14, N_excluded = N.x, N_total = N.y, share = round(N.x / N.y, 3))],
+  "Farms to exclude per year" = merge(
+    tmp1[, .N, by = YEAR],
+    TABLE_AB[, .N, by = YEAR],
+    by = "YEAR"
+  )[, .(YEAR, N_excluded = N.x, N_total = N.y, share = round(N.x / N.y, 3))]
+
+)
+
 
 
 ### Sets ----
@@ -778,7 +826,7 @@ EXCEL.list[["CROPS_TO_COST_GROUPS"]] <- dcast(
 GDX.list[["year"]] <- list(
   domains = c("year"),
   ts = paste0("years"),
-  data = unique(THETA_PRIOR[, .(YEAR)])
+  data = unique(TABLE_AB[, .(YEAR)])
 )
 
 
@@ -789,18 +837,20 @@ GDX.list[["year"]] <- list(
 GDX.list[["f"]] <- list(
   domains = c("f"),
   ts = paste0("farms"),
-  data = unique(TABLE_AB[, .(ID)])
+  data = unique(
+    anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)[,.(ID)]
+    )
 )
 
 
 #### 'k' ----
 #' ------------------------------------------------------------------------------
-#' input categories including value added
+#' input categories
 
 GDX.list[["k"]] <- list(
   domains = c("k"),
-  ts = paste0("input categories including value added"),
-  data = data.table(k = unique(THETA_PRIOR$cost_category))
+  ts = paste0("input categories"),
+  data = data.table(cost_category = unique(CROPS_TO_COST_GROUPS$cost_category))
 )
 
 
@@ -811,7 +861,7 @@ GDX.list[["k"]] <- list(
 GDX.list[["i"]] <- list(
   domains = c("i"),
   ts = paste0("production activities"),
-  data = unique(THETA_PRIOR[, .(CROP)])
+  data = unique(CROPS_TO_COST_GROUPS[, .(CROP)])
 )
 
 
@@ -833,18 +883,7 @@ GDX.list[["nuts0"]] <- list(
 GDX.list[["nuts2"]] <- list(
   domains = c("nuts2"),
   ts = paste0("NUTS2"),
-  data = unique(TABLE_AB[, .(NUTS2)])
-)
-
-
-#### 'tf14' ----
-#' ------------------------------------------------------------------------------
-#' tf14
-
-GDX.list[["tf14"]] <- list(
-  domains = c("tf14"),
-  ts = paste0("TF14"),
-  data = unique(TABLE_AB[, .(TF14)])
+  data = unique(anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)[, .(NUTS2)])
 )
 
 
@@ -855,30 +894,9 @@ GDX.list[["tf14"]] <- list(
 GDX.list[["year_f"]] <- list(
   domains = c("year", "f"),
   ts = paste0("farm to years"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)[, .(YEAR, ID)]
 )
 
-
-#### 'year_f_organic' ----
-#' ------------------------------------------------------------------------------
-#' farm to year to organic status
-
-GDX.list[["year_f_organic"]] <- list(
-  domains = c("year", "f", "ORGANIC"),
-  ts = paste0("farm to years to ORGANIC status"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, ORGANIC)], FARMS_VALUE_ADDED_NEGATIVE)
-)
-
-
-#### 'year_f_tf14' ----
-#' ------------------------------------------------------------------------------
-#' farm to year to tf14
-
-GDX.list[["year_f_tf14"]] <- list(
-  domains = c("year", "f", "TF14"),
-  ts = paste0("farm to years to TF14"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, TF14)], FARMS_VALUE_ADDED_NEGATIVE)
-)
 
 
 #### 'year_f_nuts2' ----
@@ -888,7 +906,7 @@ GDX.list[["year_f_tf14"]] <- list(
 GDX.list[["year_f_nuts2"]] <- list(
   domains = c("year", "f", "NUTS2"),
   ts = paste0("farm to years to NUTS2"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS2)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)[, .(YEAR, ID, NUTS2)]
 )
 
 
@@ -899,7 +917,7 @@ GDX.list[["year_f_nuts2"]] <- list(
 GDX.list[["year_f_nuts0"]] <- list(
   domains = c("year", "f", "NUTS0"),
   ts = paste0("farm to years to NUTS0"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)[, .(YEAR, ID, NUTS0)]
 )
 
 
@@ -910,19 +928,9 @@ GDX.list[["year_f_nuts0"]] <- list(
 GDX.list[["year_f_i"]] <- list(
   domains = c("year", "f", "i"),
   ts = paste0("farm to years to activity"),
-  data = unique(anti_join_dt(TABLE_I[, .(YEAR, ID, CROP)], FARMS_VALUE_ADDED_NEGATIVE))
+  data =  unique(anti_join_dt(TABLE_I[, .(YEAR, ID, CROP)], FARMS_TO_EXCLUDE))
 )
 
-
-#### 'year_f_k' ----
-#' ------------------------------------------------------------------------------
-#' farm to year to cost
-
-GDX.list[["year_f_k"]] <- list(
-  domains = c("year", "f", "k"),
-  ts = paste0("farm to years to cost"),
-  data = unique(RHO_DATA[, .(YEAR, ID, cost_category)])
-)
 
 
 #### 'year_nuts0_nuts2' ----
@@ -936,45 +944,16 @@ GDX.list[["year_nuts0_nuts2"]] <- list(
 )
 
 
-#### 'year_nuts0_nuts2_tf14' ----
+
+
+#### 'year_f_nuts0_nuts2' ----
 #' ------------------------------------------------------------------------------
-#' year and nuts0 to nuts2 and tf14
+#' year and nuts0 to nuts2 
 
-GDX.list[["year_nuts0_nuts2_tf14"]] <- list(
-  domains = c("year", "nuts0", "nuts2", "tf14"),
-  ts = paste0("farm to years to NUTS2"),
-  data = unique(TABLE_AB[, .(YEAR, NUTS0, NUTS2, TF14)])
-)
-
-
-#### 'year_nuts0_nuts2_tf14_i_k' ----
-#' ------------------------------------------------------------------------------
-#' year and nuts0 to nuts2 and tf14 and activities and k
-
-GDX.list[["year_nuts0_nuts2_tf14_i_k"]] <- list(
-  domains = c("year", "nuts0", "nuts2", "tf14", "i", "k"),
-  ts = paste0("year and nuts0 to nuts2 and tf14 and activities and k"),
-  data = merge(
-    merge(
-      RHO_DATA[, .(ID, YEAR, cost_category)],
-      TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14)],
-      all.x = T, by = c("ID", "YEAR")
-    ),
-    anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
-    by = c("ID", "YEAR"),
-    allow.cartesian = T
-  )[, .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category)]
-)
-
-
-#### 'year_f_nuts0_nuts2_tf14' ----
-#' ------------------------------------------------------------------------------
-#' year and nuts0 to nuts2 and tf14
-
-GDX.list[["year_f_nuts0_nuts2_tf14"]] <- list(
-  domains = c("year", "f", "nuts0", "nuts2", "tf14"),
-  ts = paste0("farm to years to NUTS and TF14"),
-  data = unique(anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0, NUTS2, TF14)], FARMS_VALUE_ADDED_NEGATIVE))
+GDX.list[["year_f_nuts0_nuts2"]] <- list(
+  domains = c("year", "f", "nuts0", "nuts2"),
+  ts = paste0("farm to years to NUTS"),
+  data = unique(anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0, NUTS2)], FARMS_TO_EXCLUDE))
 )
 
 
@@ -982,72 +961,85 @@ GDX.list[["year_f_nuts0_nuts2_tf14"]] <- list(
 #' ------------------------------------------------------------------------------
 
 
-#### 'y(year,f,i)' ----
+#### 'obs_outval_file(year,f,i)' ----
 #' ------------------------------------------------------------------------------
 #' output value of activity i on farm f
 
-GDX.list[["y"]] <- list(
+GDX.list[["obs_outval_file"]] <- list(
   domains = c("year", "f", "i"),
   ts = paste0("output value of activity i on farm f"),
-  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, TO)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, TO=PRICE*YIELD*A)], FARMS_TO_EXCLUDE)
 )
 
 
-#### 'c(year,f,k)' ----
+#### 'obs_cost_file(year,f,k)' ----
 #' ------------------------------------------------------------------------------
 #' observed farm-level cost for input category k
 
-
-GDX.list[["c"]] <- list(
+GDX.list[["obs_cost_file"]] <- list(
   domains = c("year", "f", "k"),
   ts = paste0("observed farm-level cost for input category k"),
-  data = FARM_COSTS[, .(YEAR, ID, cost_category, cost)]
+  data = anti_join_dt(
+    TABLE_H_med[
+      cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec),
+      .(YEAR, ID, cost_category, cost = value.crop)
+    ],
+    FARMS_TO_EXCLUDE
+  )
 )
 
 
-#### 'beta0(year,k,i)' ----
-#' ------------------------------------------------------------------------------
-#' prior mean of input-output coefficient
-
-GDX.list[["beta0"]] <- list(
-  domains = c("year", "nuts2", "tf14", "k", "i"),
-  ts = paste0("the theta prior"),
-  data = THETA_PRIOR[, .(YEAR, NUTS2, TF14, cost_category, CROP, `weighted.mean`)]
-)
 
 
-#### 'sd0(year,k,i)' ----
-#' ------------------------------------------------------------------------------
-#' prior standard deviation of coefficient
 
-GDX.list[["sd0"]] <- list(
-  domains = c("year", "nuts2", "tf14", "k", "i"),
-  ts = paste0("the standard deviation of the theta prior"),
-  data = THETA_SD[, .(YEAR, NUTS2, TF14, cost_category, CROP, theta_sd)]
-)
-
-
-#### 'w(year,f)' ----
-#' ------------------------------------------------------------------------------
-#' farm sampling weight
-
-
-GDX.list[["w"]] <- list(
-  domains = c("year", "f"),
-  ts = paste0("farm sampling weight"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, SYS02)], FARMS_VALUE_ADDED_NEGATIVE)
-)
-
-
-#### 'actlvl(year,f,i)' ----
+#### 'obs_actlvl_file(year,f,i)' ----
 #' ------------------------------------------------------------------------------
 #' observed activity level (ha, head, etc.) for unit cost recovery
 
-GDX.list[["actlvl"]] <- list(
+GDX.list[["obs_actlvl_file"]] <- list(
   domains = c("year", "f", "i"),
   ts = paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
-  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, A)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, A)], FARMS_TO_EXCLUDE)
 )
+
+
+
+#### 'cost_precedence_file(year,f,i,k,cost_group)' ----
+#' ------------------------------------------------------------------------------
+#' "The cost group each cost category belongs according to the relevant crop"
+
+#Get for each crop, the cost coefficient each cost category belongs to, per NUTS0
+tmp1 = merge(
+  merge(
+    anti_join_dt(TABLE_I_WITH_QUANTILES[, .(ID, YEAR, CROP, YIELD.q)], FARMS_TO_EXCLUDE),
+    TABLE_AB[, .(ID, YEAR, NUTS0)],
+    by = c("ID", "YEAR")
+  ),
+  CROPS_TO_COST_GROUPS[,.(CROP,NUTS0,cost_category, cost_group.coeff.q)],
+  by=c("CROP", "NUTS0"),
+  allow.cartesian = T 
+)
+
+GDX.list[["cost_group_q"]] <- list(
+  domains = c("cost_group_q"),
+  ts = paste0("the cost quantile groups"),
+  data = data.table(CROPS_TO_COST_GROUPS[,.(cost_group_q = unique(cost_group.coeff.q))])
+)
+
+GDX.list[["cost_precedence_file"]] <- list(
+  domains = c("year", "f", "i","k", "cost_group_q"),
+  ts = paste0("the cost group each cost category belongs according to the relevant crop"),
+  data = tmp1[, .(YEAR, ID, CROP,cost_category, cost_group.coeff.q)]
+)
+
+
+
+
+
+#### 'crop_intensity(f1,f2,k,i)' ----
+#' ------------------------------------------------------------------------------
+#' "At least % higher the cost /ha of farm1 than farm2. This is becuase farm1 belongs 
+#' to a higher yield class than farm2 for the same crop-i"
 
 
 

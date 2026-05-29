@@ -104,7 +104,6 @@ $endif.r
 
 
 
-
 SET rf(f) 'the farms to run';
 
 
@@ -114,36 +113,38 @@ SETS
     k   "input categories"
 $   LOAD k
 
-    k_yield(k) "the input categories that are relevant for yield intensity"
-$   LOAD k_yield
-
     i   "crops"
 $   LOAD i
 
-    year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14)
-$   LOAD year_nuts0_nuts2_tf14
-
-    year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)
-$   LOAD year_f_nuts0_nuts2_tf14
+    year_f_nuts0_nuts2(year,f,nuts0,nuts2)
+$   LOAD year_f_nuts0_nuts2
 
     year_f_nuts2(year,f,nuts2)
 $   LOAD year_f_nuts2
+
+    cost_group_q "the quantiles of the cost groups"
+$   LOAD cost_group_q
 ;
 
-
-Alias (i,i1,i2);
+   alias(cost_group_q,cost_group_q1,cost_group_q2);
+   alias (i,i1,i2);
 
 
 Parameters
-    y_file(year,f,i)          "output value of activity i on farm f"
-$   LOAD y_file=y
+    obs_outval_file(year,f,i)      "output value of activity i on farm f"
+$   LOAD obs_outval_file
 
-    c_file(year,f,k)          "observed farm-level cost for input category k"
-$   LOAD c_file=c
+    obs_cost_file(year,f,k)        "observed farm-level cost for input category k"
+$   LOAD obs_cost_file
 
-    output_value_file(year,f,i)     "observed output value (eur.)"
-$   LOAD output_value_file=output_value
+    obs_actlvl_file(year,f,i)    "observed activity level (ha)"
+$   LOAD obs_actlvl_file
+
 ;
+
+SET cost_precedence_file(year,f,i,k,cost_group_q) ;
+$   LOAD cost_precedence_file
+
 
 
 
@@ -154,36 +155,38 @@ $   LOAD output_value_file=output_value
 *   seed, nitf, plap, cspe, wgss, cntr, fuls, lvoth, lvet, valueAdded
 
 Parameters
-    y(f,i)          "output value of activity i on farm f"
-    c(f,k)          "observed farm-level cost for input category k"
-    beta0(year,nuts2,tf14,k,i)      "prior mean of input-output coefficient"
-    beta0_cur(k,i)
-    sd0(year,nuts2,tf14,k,i)        "prior standard deviation of coefficient"
-    sd0_cur(k,i)
-    w(f)            "farm sampling weight"
-    actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
+    obs_cost(f,k)       "observed farm-level cost for input category k"
+    obs_actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
+    obs_outval(f,i)     "observed output value (eur) for crop-i"
+
+    cost_precedence(f,k,i1,i2)  "At least % higher the cost/ha of crop-i1 than crop-i2. This is because we assume that for certain cost categories, some crops are more intensive than for others. We apply this only to crops of same intensity"
+
+    crop_intensity(f1,f2,k,i)  "At least % higher the cost /ha of farm1 than farm2. This is becuase farm1 belongs to a higher yield class than farm2 for the same crop-i"
+
 ;
 
-    y(f,i) = SUM{year,y_file(year,f,i)};
-    c(f,k) = SUM{year,c_file(year,f,k)};
-    beta0(year,nuts2,tf14,k,i) = beta0_file(year,nuts2,tf14,k,i) ;
-    sd0(year,nuts2,tf14,k,i) =  sd0_file(year,nuts2,tf14,k,i);
-    w(f) = SUM{year,w_file(year,f) };
-    actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
+    obs_outval(f,i) = SUM{year,obs_outval_file(year,f,i)};
+    obs_cost(f,k) = SUM{year,obs_cost_file(year,f,k)};
+    obs_actlvl(f,i) = SUM{year,obs_actlvl_file(year,f,i) };
 
-Scalar
-    lambdaFit       "relative weight on data-fit term" /0.000/
-    epsDiv          "small positive number to avoid division by zero" /1e-9/
-;
+    LOOP{ [year,cost_group_q1,cost_group_q2]$[{ord(cost_group_q2)-ord(cost_group_q1)}=1],
+
+        cost_precedence(f,k,i1,i2)$[
+
+           cost_precedence_file(year,f,i1,k,cost_group_q1)
+           AND
+           cost_precedence_file(year,f,i2,k,cost_group_q2)
+           AND
+           ord(i2)>ord(i1)
+
+        ] = 1.1;
+
+    }
 
 
 
-
-* ------------------------------------------------------------
-*   Safety defaults (can be overwritten by data input)
-* ------------------------------------------------------------
-    w(f)$(w(f)=0) = 1;
-    sd0(year,nuts2,tf14,k,i)$(sd0(year,nuts2,tf14,k,i)=0) = 1;
+ display cost_precedence;
+$STOP
 
 
 * ------------------------------------------------------------
@@ -206,10 +209,33 @@ Variables
 Equations
     e_obj                             "The objective function"
     e_obj_f(f)                        "The objective function for each farm"
-    e_cost_precedence(f,k,i1,i2)      "The ratio of costs per ha for crop1 and crop2 (when these two crops belong to a different cost precedence) have a threshold"      
+    e_dist_cost_value_share(f,i)      "for crop-i: the distance of the total cost share from the output value share"
     e_fadn_obs_cost(f,k)              "The constraint that the observed cost must equal the estimated"
+    e_cost_precedence(f,k,i1,i2)      "The ratio of costs per ha for crop1 and crop2 (when these two crops belong to a different cost precedence) have a threshold"
     e_crop_intensity(f1,f2,k,q1,q2)   "The constraint that crops of higher yield should have higher cost per hectare (for certain cost categories)"
     e_cost_less_outval(f,i)           "The constraint that for each crop, the estimated total cost cannot be higher than the output value (we have already removed observations that this is not the case)"
+;
+
+
+
+
+e_dist_cost_value_share(f,i)..   v_dist_cost_value_share(f,i) =E=  [SUM{k, actlvl(f,i)*v_cost_ha(f,k,i)}/SUM{k, obs_cost(f,k)}] - [obs_outval(f,i)/SUM{i2,obs_outval(f,i2)}  ;
+
+e_obj_f(f).. v_obj_f =E= SUM{i,   exp(v_dist_cost_value_share(f,i),2) };
+
+e_obj.. v_obj = SUM{f, e_obj_f(f)}'
+
+e_fadn_obs_cost(f,k)..   SUM{k, obs_actlvl(f,i)*v_cost_ha(f,k,i)} =E= obs_cost(f,k);
+
+e_cost_precedence(f,k,i1,i2)$[ cost_precedence(f,k,i1,i2) ]..
+
+         v_cost_ha(f,k,i1)  =G= cost_precedence(f,k,i1,i2)* v_cost_ha(f,k,i2)
+;
+
+e_crop_intensity(f1,f2,k,i)$[  crop_intensity(f1,f2,k,i) ]..
+
+         v_cost_ha(f1,k,i)  =G= cost_precedence(f,k,i)* v_cost_ha(f2,k,i)
+
 ;
 
 
@@ -252,9 +278,8 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
 
 
 
-    rf(f)$[year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)] = YES;
-    beta0_cur(k,i)   = beta0(year,nuts2,tf14,k,i);
-    sd0_cur(k,i) = sd0(year,nuts2,tf14,k,i);
+    rf(f)$[year_f_nuts0_nuts2(year,f,nuts0,nuts2)] = YES;
+
 
     option kill = defCost;  option kill = coeffSum;
     option kill = objPrior;  option kill = objFit;  option kill = objTotal;
