@@ -4,14 +4,36 @@ $ONTEXT
 
 @Details:
 
+This GAMS script estimates technological input-output coefficients by allocating
+observed farm-level input costs to crop activities. The model uses the
+Highest Posterior Density (HPD) logic to recover crop-specific cost-per-hectare
+estimates while respecting observed farm totals, output-value shares, crop-cost
+precedence rules, yield-intensity assumptions, and agronomic restrictions.
 
-- linear Leontief technology for intermediate inputs
-- Bayesian / HPD objective with priors on input-output coefficients
-- adding a residual 'value added' category so that coefficients sum to 1 by activity
-- post-estimation correction so estimated farm-level costs match accounting costs exactly
+The objective minimizes the distance between the estimated crop cost share and
+the observed crop output-value share.
 
-   The objective is implemented as a quadratic program (QCP/NLP style), which is the
-   practical GAMS counterpart of the normal-prior / least-squares HPD formulation.
+The connstraints are:
+-  Farm-Level Cost Recovery:  For each farm and input category, the sum of
+estimated crop-level costs must equal the observed farm-level cost
+
+- Cost Cannot Exceed Output Value: For each farm and crop, total estimated
+input cost should not exceed the crop output value
+
+- Cost Precedence Constraint: If crop i1 belongs to a higher cost group than
+crop i2, its estimated cost per hectare must be higher
+
+- Crop Intensity Constraint: For selected input categories, higher-yield farms
+must have higher estimated cost per hectare than lower-yield farms for the
+same crop
+
+- Rainfed Water-Cost Constraint: Rainfed activities should not receive
+irrigation water costs
+
+
+The script is designed to run for a selected year, NUTS0 country, and optionally
+a specific NUTS2 region. If no NUTS2 region is specified, the script loops over
+all NUTS2 regions available for the selected country and year.
 
 
 @Author:    Dimitrios Kremmydas
@@ -32,7 +54,7 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 * NUTS2, NUTS3
 $  SET RUN_NUTS0 "EL"
 
-*$  SET RUN_NUTS2 "EL61"
+*$  SET RUN_NUTS2 "EL52"
 
 $  SET RUN_YEAR  "2020"
 
@@ -116,6 +138,9 @@ $   LOAD k
     i   "crops"
 $   LOAD i
 
+    rainfed_file(year,f,i) "farms-activities that are rainfed"
+$   LOAD rainfed_file
+
     year_f_nuts0_nuts2(year,f,nuts0,nuts2)
 $   LOAD year_f_nuts0_nuts2
 
@@ -140,11 +165,26 @@ $   LOAD obs_cost_file
     obs_actlvl_file(year,f,i)    "observed activity level (ha)"
 $   LOAD obs_actlvl_file
 
+    upper_bound_cost_ha(f)   "the upper bound on the cost per hectare"
+$   LOAD upper_bound_cost_ha
+
 ;
 
 SET cost_precedence_file(year,f,i,k,cost_group_q) ;
 $   LOAD cost_precedence_file
 
+
+SET crop_intensity_ks(k) "The costs that ar relevant for crop intensity";
+$   LOAD crop_intensity_ks
+
+
+SET yield_q;
+$   LOAD yield_q
+
+alias(yield_q,yield_q1,yield_q2);
+
+SET crop_intensity_file(year,f,nuts2,i,k,yield_q);
+$   LOAD crop_intensity_file
 
 
 
@@ -159,15 +199,23 @@ Parameters
     obs_actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
     obs_outval(f,i)     "observed output value (eur) for crop-i"
 
-    cost_precedence(f,k,i1,i2)  "At least % higher the cost/ha of crop-i1 than crop-i2. This is because we assume that for certain cost categories, some crops are more intensive than for others. We apply this only to crops of same intensity"
+    cost_precedence(f,k,i1,i2)  "At least x% higher the cost/ha of crop-i1 than crop-i2. This is because we assume that for certain cost categories, some crops are more intensive than for others. We apply this only to crops of same intensity"
 
-    crop_intensity(f1,f2,k,i)  "At least % higher the cost /ha of farm1 than farm2. This is becuase farm1 belongs to a higher yield class than farm2 for the same crop-i"
-
+    crop_intensity(f1,f2,k,i)  "At least x% higher the cost /ha of farm1 than farm2. This is becuase farm1 belongs to a higher yield class than farm2 for the same crop-i"
 ;
+
+Set    rainfed(f,i)   "rainfed activities per farm"  ;
+
+
 
     obs_outval(f,i) = SUM{year,obs_outval_file(year,f,i)};
     obs_cost(f,k) = SUM{year,obs_cost_file(year,f,k)};
     obs_actlvl(f,i) = SUM{year,obs_actlvl_file(year,f,i) };
+
+    rainfed(f,i)$[sum{year,rainfed_file(year,f,i)}] = YES;
+
+
+SCALAR cost_precedence_differential /1.2/;
 
     LOOP{ [year,cost_group_q1,cost_group_q2]$[{ord(cost_group_q2)-ord(cost_group_q1)}=1],
 
@@ -179,14 +227,31 @@ Parameters
            AND
            ord(i2)>ord(i1)
 
-        ] = 1.1;
+        ] = cost_precedence_differential;
 
-    }
+    };
 
 
 
- display cost_precedence;
-$STOP
+SCALAR crop_intensity_differential /1.2/;
+
+    LOOP{ [year,NUTS2,yield_q1,yield_q2]$[{ord(yield_q2)-ord(yield_q1)}=1],
+
+        crop_intensity(f1,f2,k,i)$[
+
+           crop_intensity_file(year,f1,NUTS2,i,k,yield_q1)
+           AND
+           crop_intensity_file(year,f2,NUTS2,i,k,yield_q2)
+*           AND
+*           ord(f1)>ord(f2)
+
+        ] = crop_intensity_differential;
+
+    } ;
+
+
+
+
 
 
 * ------------------------------------------------------------
@@ -195,11 +260,19 @@ $STOP
 Positive Variables
     v_cost_ha(f,k,i)                  "estimated cost per hectare of farm-f for cost category-k for crop-i (eur/ha)"
 
+    v_crop_intensity_slack(f1,f2,k,i) "the allowed slack for the crop intesntiy constraint"
+
+    v_rainfed_slack(f,i)  "The allowed slack for the rainfed constraint"
+
+    v_cost_ha_slack(f,i,k)  "The allowed slack of the upper bound"
+
+    v_cost_less_outval_slack(f,i) "The allowed slack for the output value"
+
 ;
 
 Variables
     v_obj                             "the value of the objective"
-    v_obj_f                           "the value of the objective for each farm"
+    v_obj_f(f)                           "the value of the objective for each farm"
     v_dist_cost_value_share(f,i)      "for crop-i: the distance of the total cost share from the output value share"
 ;
 
@@ -212,48 +285,86 @@ Equations
     e_dist_cost_value_share(f,i)      "for crop-i: the distance of the total cost share from the output value share"
     e_fadn_obs_cost(f,k)              "The constraint that the observed cost must equal the estimated"
     e_cost_precedence(f,k,i1,i2)      "The ratio of costs per ha for crop1 and crop2 (when these two crops belong to a different cost precedence) have a threshold"
-    e_crop_intensity(f1,f2,k,q1,q2)   "The constraint that crops of higher yield should have higher cost per hectare (for certain cost categories)"
+    e_crop_intensity(f1,f2,k,i)       "The constraint for any pair of farms, the crop of one farm that belongs to a higher yield group should have higher cost per hectare than the farm for which the same cr pbelongs to a lower yield group. This is applied only to certain cost categories."
     e_cost_less_outval(f,i)           "The constraint that for each crop, the estimated total cost cannot be higher than the output value (we have already removed observations that this is not the case)"
+    e_rainfed(f,i)                    "Non-irrigated arable crops should not have water costs"
+    e_upper_cost_ha(f,i,k)            "The upper bound of the cost per hectare"
 ;
 
 
 
+e_dist_cost_value_share(rf,i)$[obs_actlvl(rf,i)]..   v_dist_cost_value_share(rf,i)
+                                 =E=
+                                 [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - [obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
 
-e_dist_cost_value_share(f,i)..   v_dist_cost_value_share(f,i) =E=  [SUM{k, actlvl(f,i)*v_cost_ha(f,k,i)}/SUM{k, obs_cost(f,k)}] - [obs_outval(f,i)/SUM{i2,obs_outval(f,i2)}  ;
+e_obj_f(rf).. v_obj_f(rf) =E= SUM(i$[obs_actlvl(rf,i)], power(v_dist_cost_value_share(rf,i),2));
 
-e_obj_f(f).. v_obj_f =E= SUM{i,   exp(v_dist_cost_value_share(f,i),2) };
-
-e_obj.. v_obj = SUM{f, e_obj_f(f)}'
-
-e_fadn_obs_cost(f,k)..   SUM{k, obs_actlvl(f,i)*v_cost_ha(f,k,i)} =E= obs_cost(f,k);
-
-e_cost_precedence(f,k,i1,i2)$[ cost_precedence(f,k,i1,i2) ]..
-
-         v_cost_ha(f,k,i1)  =G= cost_precedence(f,k,i1,i2)* v_cost_ha(f,k,i2)
+e_obj.. v_obj =e= SUM{rf, v_obj_f(rf)}
+                  +   10*SUM{[rf1,rf2,k,i]$crop_intensity(rf1,rf2,k,i),v_crop_intensity_slack(rf1,rf2,k,i)}
+                  +   10*SUM{[rf,i]$[obs_actlvl(rf,i)], v_rainfed_slack(rf,i)}
+                  +   10*SUM{[rf,i,k]$[obs_cost(rf,k) AND obs_actlvl(rf,i) ],v_cost_ha_slack(rf,i,k) }
+                  +   10*SUM{[rf,i]$[obs_actlvl(rf,i)],v_cost_less_outval_slack(rf,i)}
 ;
 
-e_crop_intensity(f1,f2,k,i)$[  crop_intensity(f1,f2,k,i) ]..
+e_fadn_obs_cost(rf,k)..   SUM{i, obs_actlvl(rf,i)*v_cost_ha(rf,k,i)} =E= obs_cost(rf,k);
 
-         v_cost_ha(f1,k,i)  =G= cost_precedence(f,k,i)* v_cost_ha(f2,k,i)
+e_cost_precedence(rf,k,i1,i2)$[ cost_precedence(rf,k,i1,i2) ]..
+
+         v_cost_ha(rf,k,i1)  =G= cost_precedence(rf,k,i1,i2)* v_cost_ha(rf,k,i2)
+;
+
+e_crop_intensity(rf1,rf2,k,i)$[  crop_intensity(rf1,rf2,k,i) ]..
+
+         v_cost_ha(rf1,k,i)  =G=  crop_intensity(rf1,rf2,k,i)* v_cost_ha(rf2,k,i) -  v_crop_intensity_slack(rf1,rf2,k,i)
 
 ;
 
 
 
-Model HPD_InputAllocation;
+e_cost_less_outval(rf,i)$[ obs_actlvl(rf,i) ]..
 
+       obs_actlvl(rf,i)*SUM{k$[obs_cost(rf,k)],v_cost_ha(rf,k,i)} =L= obs_outval(rf,i) + v_cost_less_outval_slack(rf,i)
+
+;
+
+
+e_upper_cost_ha(rf,i,k)$[obs_cost(rf,k) AND obs_actlvl(rf,i) ]..
+
+   v_cost_ha(rf,k,i) =L= upper_bound_cost_ha(rf) + v_cost_ha_slack(rf,i,k)
+;
+
+
+e_rainfed(rf,i)$[rainfed(rf,i) AND obs_actlvl(rf,i) ]..
+
+   v_cost_ha(rf,'IWATR_V',i) =L= 0 + v_rainfed_slack(rf,i)
+;
+
+
+Model HPD_InputAllocation /
+         e_obj
+         e_obj_f
+         e_dist_cost_value_share
+         e_fadn_obs_cost
+         e_cost_precedence
+         e_crop_intensity
+         e_cost_less_outval
+         e_upper_cost_ha
+         e_rainfed
+/;
 
 
 
 
 * ------------------------------------------------------------
-* Reporting
+* Solving
 * ------------------------------------------------------------
 Parameters
-    report_cell(year,nuts0,nuts2,tf14,*,*,*) "report for the cell"
-    report_farm(f,*,*,*,*) "report for the farm"
-
+    report_farm(f,year,*,*,*,*) "farm-level report"
+    report_model(year,nuts2,*) "model-level diagnostics"
 ;
+
+option nlp=conopt4;
+option qcp=conopt4;
 
 
 * ------------------------------------------------------------
@@ -264,49 +375,48 @@ Parameters
 * If you prefer, you can estimate beta first and compute correction afterwards in a
 * second step from saved beta.l values.
 
+SET rf(f);
+alias(rf,rf1,rf2);
 
-
-LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
+LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
 
 
 
     put_utility 'log' /
         'Solving HPD_InputAllocation for year=' year.tl
         ', nuts0=' nuts0.tl
-        ', nuts2=' nuts2.tl
-        ', tf14=' tf14.tl;
+        ', nuts2=' nuts2.tl ;
 
 
-
+    rf(f) = NO;
     rf(f)$[year_f_nuts0_nuts2(year,f,nuts0,nuts2)] = YES;
 
 
-    option kill = defCost;  option kill = coeffSum;
-    option kill = objPrior;  option kill = objFit;  option kill = objTotal;
+    option kill=v_cost_ha; option kill=v_crop_intensity_slack; option kill=v_rainfed_slack;
+    option kill=v_cost_ha_slack; option kill=v_cost_less_outval_slack; option kill=v_obj;
+    option kill=v_obj_f; option kill=v_dist_cost_value_share; option kill=e_obj;
+    option kill=e_obj_f; option kill=e_dist_cost_value_share; option kill=e_fadn_obs_cost;
+    option kill=e_cost_precedence; option kill=e_crop_intensity; option kill=e_cost_less_outval;
+    option kill=e_rainfed; option kill=e_upper_cost_ha;
 
-    option kill = beta;  option kill = e;
-    option kill = zPrior;  option kill = zFit;  option kill = z;
+    v_cost_ha.L(rf,k,i)$[obs_cost(rf,k) AND obs_actlvl(rf,i) ] = obs_cost(rf,k)*[obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
 
-
-    beta.L(k,i) = beta0_cur(k,i) ;
-
-    solve HPD_InputAllocation using nlp minimizing z;
+    solve HPD_InputAllocation using qcp minimizing v_obj;
 
 
 
-    report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)  = beta0_cur(k,i);
-    report_cell(year,nuts0,nuts2,tf14,"beta",k,i)  = beta.l(k,i);
+    report_farm(rf,year,k,i,"estimated","cost_ha")$[obs_actlvl(rf,i) AND obs_cost(rf,k)] = v_cost_ha.l(rf,k,i);
+    report_farm(rf,year,k,i,"estimated","total_cost")$[obs_actlvl(rf,i) AND obs_cost(rf,k)] = obs_actlvl(rf,i) * v_cost_ha.l(rf,k,i);
+    report_farm(rf,year,k,i,"observed","activity_level")$obs_actlvl(rf,i) = obs_actlvl(rf,i);
+    report_farm(rf,year,k,i,"observed","output_value")$obs_outval(rf,i) = obs_outval(rf,i);
+    report_farm(rf,year,k,i,"diagnostic","cost_value_share_distance")$obs_actlvl(rf,i) = v_dist_cost_value_share.l(rf,i);
+    report_farm(rf,year,k,i,"slack","upper_cost_ha")$[obs_actlvl(rf,i) AND obs_cost(rf,k)] = v_cost_ha_slack.l(rf,i,k);
+    report_farm(rf,year,k,i,"slack","cost_less_outval")$obs_actlvl(rf,i) = v_cost_less_outval_slack.l(rf,i);
+    report_farm(rf,year,k,i,"slack","rainfed_water")$rainfed(rf,i) = v_rainfed_slack.l(rf,i);
 
-    report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) = beta.l(k,i);
-
-*   Recommended robust correction after estimation using beta.l
-    report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) =
-       beta.l(k,i) * c(rf,k) / (sum(j, y(rf,j)*beta.l(k,j)) + epsDiv);
-
-    report_farm(rf,"unit_cost","%RUN_YEAR%",k,i)$[actlvl(rf,i)]     = report_cell(year,nuts0,nuts2,tf14,"beta",k,i) * y(rf,i) / actlvl(rf,i);
-    report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)$[actlvl(rf,i)]     = report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)* y(rf,i) / actlvl(rf,i);
-
-    report_farm(rf,"residual","%RUN_YEAR%",k,"-")   = e.l(rf,k);
+    report_model(year,nuts2,"model_status") = HPD_InputAllocation.modelstat;
+    report_model(year,nuts2,"solve_status") = HPD_InputAllocation.solvestat;
+    report_model(year,nuts2,"objective_value") = v_obj.l;
 
 
 
@@ -317,7 +427,7 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
 * @ Exporting results to a gdx file (outside the LOOP)
 *----------------------------------------------------------------------------------------------------------
 EXECUTE_UNLOAD "%OUTPUT_GDX%",
-      report_cell,report_farm
+      report_farm,report_model
   ;
 
 

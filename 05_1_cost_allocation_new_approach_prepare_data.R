@@ -87,6 +87,9 @@ CONFIG <- list(
   ),
   crops.no.cost = c("CRG", "CGRSXRG", "CFLND"),
 
+  # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data) or none (in this case, we will not include any labor cost in the allocation and we will not add the wage as a separate cost category)
+  labour_type = "paid_labor", # options: "opportunity_cost" or "paid_labor" or "none"
+
   # Where to save the gdx file that contains the input data
   hpd_input_data_gdx = "hpd_input_data_new_approach.gdx",
 
@@ -114,11 +117,11 @@ CONFIG <- list(
       "CSOYA", # Soya
       "CSNFL", # Sunflower
       "CLINSED", # Linseed
-      "CCRPOILOTH", # Other oilseed crops
+      "CCRPOILOTH", # Other oilseed crops      
       "CPEA", # Peas, field beans and sweet lupines
       "CLNTL", # Lentils, chickpeas and vetches
       "CLEG", # Leguminous plants
-      "CCRPPROOTH" # Other protein crops
+      "CCRPPROTOTH" # Other protein crops      
     ),
     fibre_industrial_crops = c(
       "CCOTN", # Cotton
@@ -155,7 +158,7 @@ CONFIG <- list(
       "CAPL", # Apples
       "CBERRY", # Berry species
       "CCITRFRUT", # Citrus fruits
-      "CFRUITRPL", # Subtropical/tropical fruit
+      "CFRUTTRPL", # Subtropical/tropical fruit
       "CNUT", # Nuts
       "CFRUITMP", # Other temperate fruit
       "CPEACH", # Peaches and nectarines
@@ -186,6 +189,7 @@ CONFIG <- list(
   )
   
 )
+
 
 
 # Parse command-line arguments and update CONFIG
@@ -245,6 +249,12 @@ for (key in names(CONFIG)) {
 }
 
 print(CONFIG)
+
+merge(
+  TABLE_I[, .(ID, YEAR, CROP, TO)],
+  ifmcapRtools::list_flat_to_DT(CONFIG$crop_groups_cost_shares, c("CROP","crop_group")),
+  all.x=T,by="CROP"
+)[is.na(crop_group)][,.N,by=CROP]
 
 
 ## Create directories ----
@@ -332,6 +342,7 @@ tmp3[labour.paid == 0 & wages.paid > 0, labour.paid := wages.paid / wage.final]
 WAGES <- tmp3[, .(ID, YEAR, labor.all, labour.paid, labor.unpaid, wages.paid, wage.used = wage.final)]
 
 
+
 ## [TABLE_H] ----
 #' ------------------------------------------------------------------------------
 #' Costs with all labour cost (including opportunity cost of labor)
@@ -343,12 +354,31 @@ tmp1 <- melt(
   variable.name = "cost_category"
 )
 
-# add foreign+family labor cost
-TABLE_H <- rbindlist(use.names = T, list(
-  tmp1,
-  WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = wage.used)],
-  WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = labor.all * wage.used)]
-))
+# add foreign+family labor cost depending on the configuration;
+# if opportunity cost, we add the total labour (paid+unpaid) multiplied by the wage;
+# if paid labor, we add only the paid labor multiplied by the wage.
+# We also add the wage per hour as a separate cost category in both cases, as it is used for the allocation of other costs and it is interesting to see its distribution across farms and countries.
+if (CONFIG$labour_type == "opportunity_cost") {
+  TABLE_H <- rbindlist(use.names = T, list(
+    tmp1,
+    WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = wage.used, cost_descr = "The wage (euro per hour); based on our own estimations")],
+    WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = labor.all * wage.used, cost_descr = "The total of labour, including opportunity cost (euro); based on our own estimations")]
+  ))
+} else if (CONFIG$labour_type == "paid_labor") {
+  TABLE_H <- rbindlist(use.names = T, list(
+    tmp1,
+    WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = ifelse(labour.paid > 0, wages.paid / labour.paid, NA), cost_descr = "The wage (euro per hour); based on FADN data")],
+    WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = wages.paid, cost_descr = "The total of labour, only paid (euro); based on TABLE H data from FADN")]
+  ))
+} else if (CONFIG$labour_type == "none") {
+  TABLE_H <- rbindlist(use.names = T, list(
+    tmp1
+  ))
+} else {
+  stop("Invalid labour_type in CONFIG. Please choose one of 'opportunity_cost', 'paid_labor', or 'none'.")
+}
+
+
 
 
 
@@ -789,7 +819,14 @@ FARMS_TO_EXCLUDE <- unique(
       TABLE_H_med[cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec), .(COSTS = sum(value.crop)), by = .(ID, YEAR)],
       by = c("ID", "YEAR")
     )[(TO-COSTS)<0,.(ID, YEAR)]
-  ))
+  )),
+
+  #' We will also exclude farms that have zero total costs
+  TABLE_H_med[cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec), .(COSTS = sum(value.crop)), by = .(ID, YEAR)][COSTS==0,.(ID, YEAR)],
+  
+  #' We will also exclude farms that have zero total output (TO)
+  TABLE_I[, .(TO = sum(PRICE * YIELD * A)), by = .(ID, YEAR)][TO==0,.(ID, YEAR)]
+  
 )
 
 tmp1 = merge(FARMS_TO_EXCLUDE, TABLE_AB[, .(ID, YEAR, NUTS0, TF14)], by = c("ID", "YEAR"))
@@ -861,7 +898,7 @@ GDX.list[["k"]] <- list(
 GDX.list[["i"]] <- list(
   domains = c("i"),
   ts = paste0("production activities"),
-  data = unique(CROPS_TO_COST_GROUPS[, .(CROP)])
+  data = unique(CROPS_TO_COST_GROUPS[, .(CROP)])[!CROP%in%CONFIG$crops.no.cost]
 )
 
 
@@ -957,6 +994,30 @@ GDX.list[["year_f_nuts0_nuts2"]] <- list(
 )
 
 
+
+#### rainfed_file(year,f,i) ----
+#' ------------------------------------------------------------------------------
+#' "arable farms-activities that are rainfed"
+#' exclude all activities that belong to groups
+#' open_field_vegetables_and_flowers, protected_horticulture , orchards_fruit_and_nuts , vineyards , olives, nurseries_and_permanent_specialty , mushrooms
+
+tmp1 = merge(
+  TABLE_I[, .(YEAR, ID, CROP, IRA)],
+  ifmcapRtools::list_flat_to_DT(CONFIG$crop_groups_cost_shares, c( "CROP", "crop_group")),
+  by="CROP"
+)[!crop_group%in%c("open_field_vegetables_and_flowers", "protected_horticulture", "orchards_fruit_and_nuts", "vineyards", "olives", "nurseries_and_permanent_specialty", "mushrooms")]
+
+GDX.list[["rainfed_file"]] <- list(
+  domains = c("year", "f", "i"),
+  ts = paste0("farms-activities that are rainfed"),
+  data = anti_join_dt(
+    tmp1[IRA == 0, .(YEAR, ID, CROP, IRA)],
+    FARMS_TO_EXCLUDE
+  )[IRA == 0, .(YEAR, ID, CROP)]
+)
+
+
+
 ### Parameters ----
 #' ------------------------------------------------------------------------------
 
@@ -1003,6 +1064,42 @@ GDX.list[["obs_actlvl_file"]] <- list(
 )
 
 
+#### 'upper_bound_cost_ha(f,k,i) ' ----
+#' ------------------------------------------------------------------------------
+#' the upper bound on the cost per hectare
+#' Estimated across all years, as the 75% quantile of the total cost per ha across all costs, farms and years. 
+#' We use the 75% quantile to exclude outliers and get a more reasonable upper bound.
+
+#Get the sum of the relevant costs per farm and year
+tmp1 = anti_join_dt(
+    TABLE_H_med[
+      cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec),
+      .(YEAR, ID, cost_category, value.crop)
+    ],
+    FARMS_TO_EXCLUDE
+  )
+
+#merge with NUTS0 the farms belongs and the area
+tmp2 = merge(
+  tmp1[,.(TC=sum(value.crop)), by=.(ID, YEAR)],
+  TABLE_AB[, .(ID, YEAR, NUTS0, uaa=UAAOWNED+UAARENTED+UAASHARED)],
+  by = c("ID", "YEAR")
+)[,TC.ha:=TC/uaa][, .(TC.ha.upper = quantile(TC.ha, 0.75)), by = .(NUTS0)]
+
+tmp3 = merge(
+  merge(tmp1,TABLE_AB[, .(ID, YEAR, NUTS0)], by=c("ID", "YEAR")),
+  tmp2,
+  by="NUTS0"
+)
+
+
+GDX.list[["upper_bound_cost_ha"]] <- list(
+  domains = c("f"),
+  ts = paste0("the upper bound on the cost per hectare"),
+  data = unique(tmp3[,.(ID, TC.ha.upper)])
+)
+
+
 
 #### 'cost_precedence_file(year,f,i,k,cost_group)' ----
 #' ------------------------------------------------------------------------------
@@ -1036,10 +1133,43 @@ GDX.list[["cost_precedence_file"]] <- list(
 
 
 
-#### 'crop_intensity(f1,f2,k,i)' ----
+#### 'crop_intensity_file(year,f,i,k,yield_q)' ----
 #' ------------------------------------------------------------------------------
 #' "At least % higher the cost /ha of farm1 than farm2. This is becuase farm1 belongs 
 #' to a higher yield class than farm2 for the same crop-i"
+
+costs.intensity_relevant = c("IFERT_V","IPROT_V")
+
+tmp1 = merge(
+  merge(
+    anti_join_dt(TABLE_I_WITH_QUANTILES[, .(ID, YEAR, CROP, YIELD.q)], FARMS_TO_EXCLUDE),
+    TABLE_AB[, .(ID, YEAR, NUTS2)],
+    by = c("ID", "YEAR")
+  ),
+  TABLE_H_med[cost_category %in% costs.intensity_relevant, .(ID, YEAR, cost_category)],
+  by=c("ID", "YEAR"),
+  allow.cartesian = T 
+)
+
+GDX.list[["crop_intensity_ks"]] <- list(
+  domains = c("k"),
+  ts = paste0("The costs that ar relevant for crop intensity"),
+  data = data.table(k=costs.intensity_relevant  )
+)
+
+
+GDX.list[["yield_q"]] <- list(
+  domains = c("yield_q"),
+  ts = paste0("the yield quantile groups"),
+  data = data.table(TABLE_I_WITH_QUANTILES[,.(yield_q = unique(YIELD.q))])
+)
+
+GDX.list[["crop_intensity_file"]] <- list(
+  domains = c("year", "f","nuts2", "i","k", "yield_q"),
+  ts = paste0("the yield quantile groups"),
+  data = tmp1[, .(YEAR, ID, NUTS2, CROP,cost_category, YIELD.q)]
+)
+
 
 
 
