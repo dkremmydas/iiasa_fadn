@@ -51,16 +51,23 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  The script loops over all NUTS2 combinations for a NUTS0 and a YEAR
 *  If you explictly define a RUN_NUTS2, it will run only for this NUTS2
 
-* NUTS2, NUTS3
+* The NUTS0 to run
 $  SET RUN_NUTS0 "IT"
 
+*  If you want to run for a specific NUTS2, define it here. Otherwise, the script will loop over all NUTS2 of the selected NUTS0 and YEAR
 *$  SET RUN_NUTS2 "EL41"
 
+*  Which year to run.
 $  SET RUN_YEAR  "2020"
 
+*  The distance type, L1 or L2 for the objective function
+$  SET DIST_TYPE "L1"
+
+*  the path to the input data gdx file (prepared by 05_1_cost_allocation_new_approach_prepare_data.R)
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data_new_approach.gdx"
 
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results_new_approach.IT.2020.gdx"
+*  the path to the output gdx file (results). better name it with the year and the NUTS0 and NUTS2 (if defined)
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results_new_approach.IT.2020.L1.gdx"
 
 
 $ENDIF.controlled
@@ -311,11 +318,19 @@ Positive Variables
 
     v_cost_less_outval_slack(f,i) "The allowed slack for the output value"
 
+$   iftheni.dist %DIST_TYPE%=="L1"
+
+    v_dist_up(f,i)
+    v_dist_down(f,i)
+
+$   endif.dist
+
+
 ;
 
 Variables
     v_obj                             "the value of the objective"
-    v_obj_f(f)                           "the value of the objective for each farm"
+    v_obj_f(f)                        "the value of the objective for each farm"
     v_dist_cost_value_share(f,i)      "for crop-i: the distance of the total cost share from the output value share"
 ;
 
@@ -337,17 +352,35 @@ Equations
 
 
 
-e_dist_cost_value_share(rf,i)$[obs_actlvl(rf,i)]..   v_dist_cost_value_share(rf,i)
+$  iftheni.dist %DIST_TYPE%=="L2"
+
+         e_dist_cost_value_share(rf,i)$[obs_actlvl(rf,i)]..   v_dist_cost_value_share(rf,i)
                                  =E=
                                  [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - [obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
 
-e_obj_f(rf).. v_obj_f(rf) =E= SUM(i$[obs_actlvl(rf,i)], power(v_dist_cost_value_share(rf,i),2));
+         e_obj_f(rf).. v_obj_f(rf) =E= SUM(i$[obs_actlvl(rf,i)], power(v_dist_cost_value_share(rf,i),2));
+
+$  elseif.dist %DIST_TYPE%=="L1"
+
+        e_dist_cost_value_share(rf,i)$[obs_actlvl(rf,i)]..   v_dist_up(rf,i)-v_dist_down(rf,i)
+                                 =E=
+                                 [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - [obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
+
+        e_obj_f(rf).. v_obj_f(rf) =E= SUM(i$[obs_actlvl(rf,i)], v_dist_up(rf,i)+v_dist_down(rf,i));
+
+$  else.dist
+
+$ abort "Invalid distance type. Please set DIST_TYPE to either L1 or L2"
+
+$  endif.dist
+
+
 
 e_obj.. v_obj =e= SUM{rf, v_obj_f(rf)}
                   +   10*SUM{[rf1,rf2,k,i]$crop_intensity(rf1,rf2,k,i),v_crop_intensity_slack(rf1,rf2,k,i)}
-                  +   10*SUM{[rf,i]$[obs_actlvl(rf,i)], v_rainfed_slack(rf,i)}
-                  +   10*SUM{[rf,i,k]$[obs_cost(rf,k) AND obs_actlvl(rf,i) ],v_cost_ha_slack(rf,i,k) }
-                  +   10*SUM{[rf,i]$[obs_actlvl(rf,i)],v_cost_less_outval_slack(rf,i)}
+                  +   1*SUM{[rf,i]$[obs_actlvl(rf,i)], v_rainfed_slack(rf,i)}
+                  +   1000*SUM{[rf,i,k]$[obs_cost(rf,k) AND obs_actlvl(rf,i) ],v_cost_ha_slack(rf,i,k) }
+                  +   100*SUM{[rf,i]$[obs_actlvl(rf,i)],v_cost_less_outval_slack(rf,i)}
                   +   10*SUM{[rf,k,i1,i2]$[cost_precedence(rf,k,i1,i2)], v_cost_precedence_slack(rf,k,i1,i2)}
 ;
 
@@ -422,6 +455,7 @@ Parameters
     report_model(year,nuts2,*) "model-level diagnostics"
 ;
 
+option lp=cplex;
 option nlp=conopt4;
 option qcp=conopt4;
 
@@ -458,7 +492,14 @@ LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
 
     v_cost_ha.L(rf,k,i)$[obs_cost(rf,k) AND obs_actlvl(rf,i) ] = obs_cost(rf,k)*[obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
 
-    solve HPD_InputAllocation using qcp minimizing v_obj;
+$  iftheni.dist %DIST_TYPE%=="L2"
+        solve HPD_InputAllocation using qcp minimizing v_obj;
+
+$  elseif.dist %DIST_TYPE%=="L1"
+        solve HPD_InputAllocation using lp minimizing v_obj;
+
+$  endif.dist
+
 
 
 
@@ -471,6 +512,8 @@ LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
     report_farm(rf,year,k,i,"slack","cost_less_outval")$obs_actlvl(rf,i) = v_cost_less_outval_slack.l(rf,i);
     report_farm(rf,year,k,i,"slack","rainfed_water")$rainfed(rf,i) = v_rainfed_slack.l(rf,i);
 
+
+    report_model(year,nuts2,"dist_type_%DIST_TYPE%") = 1;
     report_model(year,nuts2,"model_status") = HPD_InputAllocation.modelstat;
     report_model(year,nuts2,"solve_status") = HPD_InputAllocation.solvestat;
     report_model(year,nuts2,"number_of_farms") = SUM{rf,1};
