@@ -367,8 +367,8 @@ if (CONFIG$labour_type == "opportunity_cost") {
 } else if (CONFIG$labour_type == "paid_labor") {
   TABLE_H <- rbindlist(use.names = T, list(
     tmp1,
-    WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = ifelse(labour.paid > 0, wages.paid / labour.paid, NA), cost_descr = "The wage (euro per hour); based on FADN data")],
-    WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = wages.paid, cost_descr = "The total of labour, only paid (euro); based on TABLE H data from FADN")]
+    WAGES[, .(cost_category = "WAGE_PER_HOUR", ID, YEAR, value = ifelse(labour.paid > 0, wages.paid / labour.paid, NA))],
+    WAGES[, .(cost_category = "LABOR_VALUE", ID, YEAR, value = wages.paid)]
   ))
 } else if (CONFIG$labour_type == "none") {
   TABLE_H <- rbindlist(use.names = T, list(
@@ -807,31 +807,47 @@ EXCEL.list[["CROPS_TO_COST_GROUPS"]] <- dcast(
 
 ### [FARMS_TO_EXCLUDE] ----
 #' ------------------------------------------------------------------------------
-
 FARMS_TO_EXCLUDE <- unique(
   rbindlist(use.names = T, list(
     #' We will exclude farms that have livestock
     TABLE_SE[, .(ID, YEAR, lsu = SE080)][lsu > 0, .(ID, YEAR)],
+
+     #' We will exclude farms that have no uaa
+    TABLE_SE[, .(ID, YEAR, uaa = SE025 )][uaa == 0, .(ID, YEAR)],
 
     #' We will also exclude farms with losses (revenues - costs < 0)
     merge(
       TABLE_I[, .(TO = sum(PRICE * YIELD * A)), by = .(ID, YEAR)],
       TABLE_H_med[cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec), .(COSTS = sum(value.crop)), by = .(ID, YEAR)],
       by = c("ID", "YEAR")
-    )[(TO-COSTS)<0,.(ID, YEAR)]
-  )),
+    )[(TO - COSTS) < 0, .(ID, YEAR)],
 
-  #' We will also exclude farms that have zero total costs
-  TABLE_H_med[cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec), .(COSTS = sum(value.crop)), by = .(ID, YEAR)][COSTS==0,.(ID, YEAR)],
-  
-  #' We will also exclude farms that have zero total output (TO)
-  TABLE_I[, .(TO = sum(PRICE * YIELD * A)), by = .(ID, YEAR)][TO==0,.(ID, YEAR)]
-  
+    #' We will also exclude farms that have zero total costs
+    merge(
+       TABLE_AB[, .(ID, YEAR)],
+       TABLE_H_med[cost_category %in% c(CONFIG$costs_groups$costs_to_allocate, CONFIG$costs_groups$costs_crop_spec), .(COSTS = sum(value.crop)), by = .(ID, YEAR)],
+        all.x = T, by = c("ID", "YEAR")
+    )[is.na(COSTS) | COSTS == 0, .(ID, YEAR)],
+    
+    #' We will also exclude farms that have zero total output (TO)
+    merge(
+      TABLE_AB[, .(ID, YEAR)],
+      TABLE_I[!CROP %in% CONFIG$crops.no.cost, .(TO = sum(PRICE * YIELD * A)), by = .(ID, YEAR)],
+      all.x = T, by = c("ID", "YEAR")
+    )[is.na(TO) | TO == 0, .(ID, YEAR)]
+  ))
 )
+
+
 
 tmp1 = merge(FARMS_TO_EXCLUDE, TABLE_AB[, .(ID, YEAR, NUTS0, TF14)], by = c("ID", "YEAR"))
 
 EXCEL.list[["FARMS_TO_EXCLUDE"]] <- list(
+  "Farms to exclude (all EU)" = data.table(
+    "N_excluded" = tmp1[, .N],
+    "N_total" = TABLE_AB[, .N],
+    "share" = round(tmp1[, .N] / TABLE_AB[, .N], 3)
+  ),
   "Farms to exclude per NUTS0" = merge(
     tmp1[, .N, by = NUTS0],
     TABLE_AB[, .N, by = NUTS0],
@@ -849,8 +865,6 @@ EXCEL.list[["FARMS_TO_EXCLUDE"]] <- list(
   )[, .(YEAR, N_excluded = N.x, N_total = N.y, share = round(N.x / N.y, 3))]
 
 )
-
-
 
 ### Sets ----
 #' ------------------------------------------------------------------------------
@@ -900,6 +914,18 @@ GDX.list[["i"]] <- list(
   ts = paste0("production activities"),
   data = unique(CROPS_TO_COST_GROUPS[, .(CROP)])[!CROP%in%CONFIG$crops.no.cost]
 )
+
+
+#### 'i_hfuels' ----
+#' ------------------------------------------------------------------------------
+#' production activities with heating fuels
+
+GDX.list[["i_hfuels"]] <- list(
+  domains = c("i_hfuels"),
+  ts = paste0("production activities with heating fuels"),
+  data = data.table(CROP = c('CCRPPERMOTH','CVEGUG','CFLWUG','CTOBAC'))
+)  
+
 
 
 #### 'nuts0' ----
@@ -1079,6 +1105,7 @@ tmp1 = anti_join_dt(
     FARMS_TO_EXCLUDE
   )
 
+
 #merge with NUTS0 the farms belongs and the area
 tmp2 = merge(
   tmp1[,.(TC=sum(value.crop)), by=.(ID, YEAR)],
@@ -1104,6 +1131,7 @@ GDX.list[["upper_bound_cost_ha"]] <- list(
 #### 'cost_precedence_file(year,f,i,k,cost_group)' ----
 #' ------------------------------------------------------------------------------
 #' "The cost group each cost category belongs according to the relevant crop"
+#' For heating fuels, under glass crops and tobacco have always precedence
 
 #Get for each crop, the cost coefficient each cost category belongs to, per NUTS0
 tmp1 = merge(
@@ -1116,6 +1144,12 @@ tmp1 = merge(
   by=c("CROP", "NUTS0"),
   allow.cartesian = T 
 )
+
+#Adjust for heating fuels, where crops under glass crops and tobacco have precedence, so they are always in the highest cost group
+tmp1[CROP %in% GDX.list[["i_hfuels"]]$data$CROP  & cost_category == "IHFULS_V", cost_group.coeff.q := "Q66-Q100"]
+tmp1[!CROP %in% GDX.list[["i_hfuels"]]$data$CROP  & cost_category == "IHFULS_V", cost_group.coeff.q := "Q33-Q66"]
+
+
 
 GDX.list[["cost_group_q"]] <- list(
   domains = c("cost_group_q"),

@@ -52,15 +52,15 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  If you explictly define a RUN_NUTS2, it will run only for this NUTS2
 
 * NUTS2, NUTS3
-$  SET RUN_NUTS0 "EL"
+$  SET RUN_NUTS0 "IT"
 
-*$  SET RUN_NUTS2 "EL52"
+*$  SET RUN_NUTS2 "EL41"
 
 $  SET RUN_YEAR  "2020"
 
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data_new_approach.gdx"
 
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results_new_approach.EL.gdx"
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results_new_approach.IT.2020.gdx"
 
 
 $ENDIF.controlled
@@ -73,16 +73,21 @@ Sets
 
     nuts0 /%RUN_NUTS0%/
 
-    f(*)   farms
-;
+    f(*)   "farms"
 
+    rf(f)  "the farms of the current run"
+;
 alias(f,f1,f2);
+alias(rf,rf1,rf2);
+
+
 
 
 *-------------------------------
 $ifThen.r NOT set RUN_NUTS2
 
 SETs nuts2(*);
+
 
 $     onEmbeddedCode  Python:
          input_file = r"%HPD_DATA_GDX%".replace("\\","/")
@@ -138,6 +143,9 @@ $   LOAD k
     i   "crops"
 $   LOAD i
 
+    i_hfuels(i) "crops under glass"
+$   LOAD i_hfuels
+
     rainfed_file(year,f,i) "farms-activities that are rainfed"
 $   LOAD rainfed_file
 
@@ -146,6 +154,9 @@ $   LOAD year_f_nuts0_nuts2
 
     year_f_nuts2(year,f,nuts2)
 $   LOAD year_f_nuts2
+
+    year_nuts0_nuts2(year,nuts0,nuts2)
+$   LOAD year_nuts0_nuts2
 
     cost_group_q "the quantiles of the cost groups"
 $   LOAD cost_group_q
@@ -215,7 +226,8 @@ Set    rainfed(f,i)   "rainfed activities per farm"  ;
     rainfed(f,i)$[sum{year,rainfed_file(year,f,i)}] = YES;
 
 
-SCALAR cost_precedence_differential /1.2/;
+SCALAR cost_precedence_differential_1 "The differential when the cost groups have one group distance" /1.1/;
+SCALAR cost_precedence_differential_2 "The differential when the cost groups have two groups distance"  /1.3/;
 
     LOOP{ [year,cost_group_q1,cost_group_q2]$[{ord(cost_group_q2)-ord(cost_group_q1)}=1],
 
@@ -227,13 +239,28 @@ SCALAR cost_precedence_differential /1.2/;
            AND
            ord(i2)>ord(i1)
 
-        ] = cost_precedence_differential;
+        ] = cost_precedence_differential_1;
+
+    };
+
+    LOOP{ [year,cost_group_q1,cost_group_q2]$[{ord(cost_group_q2)-ord(cost_group_q1)}=2],
+
+        cost_precedence(f,k,i1,i2)$[
+
+           cost_precedence_file(year,f,i1,k,cost_group_q1)
+           AND
+           cost_precedence_file(year,f,i2,k,cost_group_q2)
+           AND
+           ord(i2)>ord(i1)
+
+        ] = cost_precedence_differential_2;
 
     };
 
 
 
-SCALAR crop_intensity_differential /1.2/;
+SCALAR crop_intensity_differential_1 "the differential when the crops differ by one yield quantile" /1.1/;
+SCALAR crop_intensity_differential_2 "the differential when the crops differ by two yield quantile" /1.3/;
 
     LOOP{ [year,NUTS2,yield_q1,yield_q2]$[{ord(yield_q2)-ord(yield_q1)}=1],
 
@@ -245,7 +272,21 @@ SCALAR crop_intensity_differential /1.2/;
 *           AND
 *           ord(f1)>ord(f2)
 
-        ] = crop_intensity_differential;
+        ] = crop_intensity_differential_1;
+
+    } ;
+
+    LOOP{ [year,NUTS2,yield_q1,yield_q2]$[{ord(yield_q2)-ord(yield_q1)}=2],
+
+        crop_intensity(f1,f2,k,i)$[
+
+           crop_intensity_file(year,f1,NUTS2,i,k,yield_q1)
+           AND
+           crop_intensity_file(year,f2,NUTS2,i,k,yield_q2)
+*           AND
+*           ord(f1)>ord(f2)
+
+        ] = crop_intensity_differential_2;
 
     } ;
 
@@ -261,6 +302,8 @@ Positive Variables
     v_cost_ha(f,k,i)                  "estimated cost per hectare of farm-f for cost category-k for crop-i (eur/ha)"
 
     v_crop_intensity_slack(f1,f2,k,i) "the allowed slack for the crop intesntiy constraint"
+
+    v_cost_precedence_slack(f,k,i1,i2) "the allowed slack for the crop precedence constraint"
 
     v_rainfed_slack(f,i)  "The allowed slack for the rainfed constraint"
 
@@ -288,6 +331,7 @@ Equations
     e_crop_intensity(f1,f2,k,i)       "The constraint for any pair of farms, the crop of one farm that belongs to a higher yield group should have higher cost per hectare than the farm for which the same cr pbelongs to a lower yield group. This is applied only to certain cost categories."
     e_cost_less_outval(f,i)           "The constraint that for each crop, the estimated total cost cannot be higher than the output value (we have already removed observations that this is not the case)"
     e_rainfed(f,i)                    "Non-irrigated arable crops should not have water costs"
+    e_ug_hfuels(f)                    "If there are crops under glass, they take all the hfuels cost"
     e_upper_cost_ha(f,i,k)            "The upper bound of the cost per hectare"
 ;
 
@@ -304,13 +348,14 @@ e_obj.. v_obj =e= SUM{rf, v_obj_f(rf)}
                   +   10*SUM{[rf,i]$[obs_actlvl(rf,i)], v_rainfed_slack(rf,i)}
                   +   10*SUM{[rf,i,k]$[obs_cost(rf,k) AND obs_actlvl(rf,i) ],v_cost_ha_slack(rf,i,k) }
                   +   10*SUM{[rf,i]$[obs_actlvl(rf,i)],v_cost_less_outval_slack(rf,i)}
+                  +   10*SUM{[rf,k,i1,i2]$[cost_precedence(rf,k,i1,i2)], v_cost_precedence_slack(rf,k,i1,i2)}
 ;
 
 e_fadn_obs_cost(rf,k)..   SUM{i, obs_actlvl(rf,i)*v_cost_ha(rf,k,i)} =E= obs_cost(rf,k);
 
 e_cost_precedence(rf,k,i1,i2)$[ cost_precedence(rf,k,i1,i2) ]..
 
-         v_cost_ha(rf,k,i1)  =G= cost_precedence(rf,k,i1,i2)* v_cost_ha(rf,k,i2)
+         v_cost_ha(rf,k,i2)  =G= cost_precedence(rf,k,i1,i2)* v_cost_ha(rf,k,i1) - v_cost_precedence_slack(rf,k,i1,i2)
 ;
 
 e_crop_intensity(rf1,rf2,k,i)$[  crop_intensity(rf1,rf2,k,i) ]..
@@ -340,6 +385,19 @@ e_rainfed(rf,i)$[rainfed(rf,i) AND obs_actlvl(rf,i) ]..
 ;
 
 
+
+e_ug_hfuels(rf)$[obs_cost(rf,'IHFULS_V') AND SUM{i_hfuels,obs_actlvl(rf,i_hfuels)}]..
+
+   SUM{i_hfuels$[ obs_actlvl(rf,i_hfuels)],
+    obs_actlvl(rf,i_hfuels)*v_cost_ha(rf,'IHFULS_V',i_hfuels)
+   }
+   =G=
+   obs_cost(rf,'IHFULS_V')
+
+
+;
+
+
 Model HPD_InputAllocation /
          e_obj
          e_obj_f
@@ -350,6 +408,7 @@ Model HPD_InputAllocation /
          e_cost_less_outval
          e_upper_cost_ha
          e_rainfed
+         e_ug_hfuels
 /;
 
 
@@ -375,8 +434,6 @@ option qcp=conopt4;
 * If you prefer, you can estimate beta first and compute correction afterwards in a
 * second step from saved beta.l values.
 
-SET rf(f);
-alias(rf,rf1,rf2);
 
 LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
 
@@ -397,7 +454,7 @@ LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
     option kill=v_obj_f; option kill=v_dist_cost_value_share; option kill=e_obj;
     option kill=e_obj_f; option kill=e_dist_cost_value_share; option kill=e_fadn_obs_cost;
     option kill=e_cost_precedence; option kill=e_crop_intensity; option kill=e_cost_less_outval;
-    option kill=e_rainfed; option kill=e_upper_cost_ha;
+    option kill=e_rainfed; option kill=e_upper_cost_ha; option kill=e_ug_hfuels;
 
     v_cost_ha.L(rf,k,i)$[obs_cost(rf,k) AND obs_actlvl(rf,i) ] = obs_cost(rf,k)*[obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
 
@@ -416,7 +473,12 @@ LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
 
     report_model(year,nuts2,"model_status") = HPD_InputAllocation.modelstat;
     report_model(year,nuts2,"solve_status") = HPD_InputAllocation.solvestat;
+    report_model(year,nuts2,"number_of_farms") = SUM{rf,1};
     report_model(year,nuts2,"objective_value") = v_obj.l;
+
+    report_model(year,nuts2,"res_used")       = HPD_InputAllocation.resusd;
+    report_model(year,nuts2,"iterations")     = HPD_InputAllocation.iterusd;
+    report_model(year,nuts2,"nodes_used")     = HPD_InputAllocation.nodusd;
 
 
 
