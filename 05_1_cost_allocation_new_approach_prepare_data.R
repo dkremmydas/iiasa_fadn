@@ -78,6 +78,9 @@ CONFIG <- list(
   # The minimum observations to accept a cell for defining the yield quantiles
   yield_cell_min_size = 60,
 
+  # parameter for the transformation of the TO share; it gives less weight to the activities that have a higher share; the more negative, the more weight is given to the activities with lower share
+  trans_exp_param = -5, 
+
 
   # Costs groups in relation to allocation to crop/livestock sector
   costs_groups = list(
@@ -250,11 +253,7 @@ for (key in names(CONFIG)) {
 
 print(CONFIG)
 
-merge(
-  TABLE_I[, .(ID, YEAR, CROP, TO)],
-  ifmcapRtools::list_flat_to_DT(CONFIG$crop_groups_cost_shares, c("CROP","crop_group")),
-  all.x=T,by="CROP"
-)[is.na(crop_group)][,.N,by=CROP]
+
 
 
 ## Create directories ----
@@ -1057,6 +1056,34 @@ GDX.list[["obs_outval_file"]] <- list(
   ts = paste0("output value of activity i on farm f"),
   data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, TO=PRICE*YIELD*A)], FARMS_TO_EXCLUDE)
 )
+
+
+
+#### 'trans_outval_share_file(year,f,i)' ----
+#' ------------------------------------------------------------------------------
+#' transformed share of output value of activity i on farm f
+#' 
+
+tmp1 = anti_join_dt(TABLE_I[!CROP %in% CONFIG$crops.no.cost], FARMS_TO_EXCLUDE)
+tmp1[,TO.share := TO / sum(TO), by=.(ID, YEAR)]
+
+# transform the share with an exponential function to give less weight to the activities that have a higher share
+tmp1[,TO.share.trans.exp:=1-exp(CONFIG$trans_exp_param*TO.share)] 
+
+tmp1[,TO.share.trans:=TO.share.trans.exp/sum(TO.share.trans.exp), by=.(ID, YEAR)] 
+
+EXCEL.list[["OUTVAL_SHARES"]] <- list(
+  "Distribution of output value shares" = tmp1[,as.list(quantile(TO.share)),by=CROP],
+  "Distribution of transformed value shares" = tmp1[,as.list(quantile(TO.share.trans)),by=CROP]
+)
+
+GDX.list[["trans_outval_share_file"]] <- list(
+  domains = c("year", "f", "i"),
+  ts = "transformed share of output value of activity i on farm f",
+  data = tmp1[ , .(YEAR, ID, CROP, TO.share.trans)]
+)
+
+
 
 
 #### 'obs_cost_file(year,f,k)' ----

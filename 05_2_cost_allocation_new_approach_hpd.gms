@@ -52,10 +52,10 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  If you explictly define a RUN_NUTS2, it will run only for this NUTS2
 
 * The NUTS0 to run
-$  SET RUN_NUTS0 "IT"
+$  SET RUN_NUTS0 "EL"
 
 *  If you want to run for a specific NUTS2, define it here. Otherwise, the script will loop over all NUTS2 of the selected NUTS0 and YEAR
-*$  SET RUN_NUTS2 "EL41"
+$  SET RUN_NUTS2 "EL41"
 
 *  Which year to run.
 $  SET RUN_YEAR  "2020"
@@ -67,7 +67,7 @@ $  SET DIST_TYPE "L1"
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data_new_approach.gdx"
 
 *  the path to the output gdx file (results). better name it with the year and the NUTS0 and NUTS2 (if defined)
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results_new_approach.IT.2020.L1.gdx"
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results_test.EL41.2020.L1.gdx"
 
 
 $ENDIF.controlled
@@ -138,6 +138,7 @@ $endif.r
 
 
 
+
 SET rf(f) 'the farms to run';
 
 
@@ -186,7 +187,27 @@ $   LOAD obs_actlvl_file
     upper_bound_cost_ha(f)   "the upper bound on the cost per hectare"
 $   LOAD upper_bound_cost_ha
 
+*    trans_outval_share_file(year,f,i) "The transformed outval share)"
+*$   LOAD trans_outval_share_file
 ;
+
+*tmp1[,TO.share.trans.exp:=1-exp(CONFIG$trans_exp_param*TO.share)]
+*tmp1[,TO.share.trans:=TO.share.trans.exp/sum(TO.share.trans.exp), by=.(ID, YEAR)]
+
+PARAMETER obs_outval_share_file(year,f,i);
+obs_outval_share_file(year,f,i) = obs_outval_file(year,f,i)/SUM{i1,obs_outval_file(year,f,i1)} ;
+
+
+PARAMETER trans_outval_share_file_1(year,f,i);
+trans_outval_share_file_1(year,f,i)$[obs_outval_file(year,f,i)] =
+         1 - exp{ -5*obs_outval_share_file(year,f,i)  } ;
+
+PARAMETER trans_outval_share_file(year,f,i);
+trans_outval_share_file(year,f,i)$[trans_outval_share_file_1(year,f,i)] =
+         trans_outval_share_file_1(year,f,i)/SUM{i1,trans_outval_share_file_1(year,f,i1)};
+
+
+
 
 SET cost_precedence_file(year,f,i,k,cost_group_q) ;
 $   LOAD cost_precedence_file
@@ -216,6 +237,7 @@ Parameters
     obs_cost(f,k)       "observed farm-level cost for input category k"
     obs_actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
     obs_outval(f,i)     "observed output value (eur) for crop-i"
+    trans_outval_share(f,i) "The transformed outval share"
 
     cost_precedence(f,k,i1,i2)  "At least x% higher the cost/ha of crop-i1 than crop-i2. This is because we assume that for certain cost categories, some crops are more intensive than for others. We apply this only to crops of same intensity"
 
@@ -229,6 +251,7 @@ Set    rainfed(f,i)   "rainfed activities per farm"  ;
     obs_outval(f,i) = SUM{year,obs_outval_file(year,f,i)};
     obs_cost(f,k) = SUM{year,obs_cost_file(year,f,k)};
     obs_actlvl(f,i) = SUM{year,obs_actlvl_file(year,f,i) };
+    trans_outval_share(f,i) = SUM{year,trans_outval_share_file(year,f,i)};
 
     rainfed(f,i)$[sum{year,rainfed_file(year,f,i)}] = YES;
 
@@ -356,7 +379,7 @@ $  iftheni.dist %DIST_TYPE%=="L2"
 
          e_dist_cost_value_share(rf,i)$[obs_actlvl(rf,i)]..   v_dist_cost_value_share(rf,i)
                                  =E=
-                                 [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - [obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
+                                 [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - trans_outval_share(rf,i)  ;
 
          e_obj_f(rf).. v_obj_f(rf) =E= SUM(i$[obs_actlvl(rf,i)], power(v_dist_cost_value_share(rf,i),2));
 
@@ -364,7 +387,7 @@ $  elseif.dist %DIST_TYPE%=="L1"
 
         e_dist_cost_value_share(rf,i)$[obs_actlvl(rf,i)]..   v_dist_up(rf,i)-v_dist_down(rf,i)
                                  =E=
-                                 [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - [obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
+                                 [SUM{k$[obs_cost(rf,k)], obs_actlvl(rf,i)*v_cost_ha(rf,k,i)}/SUM{k, obs_cost(rf,k)}] - trans_outval_share(rf,i)  ;
 
         e_obj_f(rf).. v_obj_f(rf) =E= SUM(i$[obs_actlvl(rf,i)], v_dist_up(rf,i)+v_dist_down(rf,i));
 
@@ -376,12 +399,12 @@ $  endif.dist
 
 
 
-e_obj.. v_obj =e= SUM{rf, v_obj_f(rf)}
-                  +   10*SUM{[rf1,rf2,k,i]$crop_intensity(rf1,rf2,k,i),v_crop_intensity_slack(rf1,rf2,k,i)}
-                  +   1*SUM{[rf,i]$[obs_actlvl(rf,i)], v_rainfed_slack(rf,i)}
-                  +   1000*SUM{[rf,i,k]$[obs_cost(rf,k) AND obs_actlvl(rf,i) ],v_cost_ha_slack(rf,i,k) }
-                  +   100*SUM{[rf,i]$[obs_actlvl(rf,i)],v_cost_less_outval_slack(rf,i)}
-                  +   10*SUM{[rf,k,i1,i2]$[cost_precedence(rf,k,i1,i2)], v_cost_precedence_slack(rf,k,i1,i2)}
+e_obj.. v_obj =e= 100*SUM{rf, v_obj_f(rf)}
+                  +   0.00000001*SUM{[rf1,rf2,k,i]$crop_intensity(rf1,rf2,k,i),v_crop_intensity_slack(rf1,rf2,k,i)}
+                  +   0.00000001*SUM{[rf,i]$[obs_actlvl(rf,i)], v_rainfed_slack(rf,i)}
+                  +   0.00000001*SUM{[rf,i,k]$[obs_cost(rf,k) AND obs_actlvl(rf,i) ],v_cost_ha_slack(rf,i,k) }
+                  +   0.00000001*SUM{[rf,i]$[obs_actlvl(rf,i)],v_cost_less_outval_slack(rf,i)}
+                  +   0.00000001*SUM{[rf,k,i1,i2]$[cost_precedence(rf,k,i1,i2)], v_cost_precedence_slack(rf,k,i1,i2)}
 ;
 
 e_fadn_obs_cost(rf,k)..   SUM{i, obs_actlvl(rf,i)*v_cost_ha(rf,k,i)} =E= obs_cost(rf,k);
@@ -469,6 +492,8 @@ option qcp=conopt4;
 * second step from saved beta.l values.
 
 
+display year_nuts0_nuts2;
+
 LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
 
 
@@ -490,7 +515,7 @@ LOOP{ year_nuts0_nuts2(year,nuts0,nuts2),
     option kill=e_cost_precedence; option kill=e_crop_intensity; option kill=e_cost_less_outval;
     option kill=e_rainfed; option kill=e_upper_cost_ha; option kill=e_ug_hfuels;
 
-    v_cost_ha.L(rf,k,i)$[obs_cost(rf,k) AND obs_actlvl(rf,i) ] = obs_cost(rf,k)*[obs_outval(rf,i)/SUM{i2,obs_outval(rf,i2)}]  ;
+    v_cost_ha.L(rf,k,i)$[obs_cost(rf,k) AND obs_actlvl(rf,i) ] = obs_cost(rf,k)*trans_outval_share(rf,i) ;
 
 $  iftheni.dist %DIST_TYPE%=="L2"
         solve HPD_InputAllocation using qcp minimizing v_obj;
@@ -505,9 +530,17 @@ $  endif.dist
 
     report_farm(rf,year,k,i,"estimated","cost_ha")$[obs_actlvl(rf,i) AND obs_cost(rf,k)] = v_cost_ha.l(rf,k,i);
     report_farm(rf,year,k,i,"estimated","total_cost")$[obs_actlvl(rf,i) AND obs_cost(rf,k)] = obs_actlvl(rf,i) * v_cost_ha.l(rf,k,i);
-    report_farm(rf,year,k,i,"observed","activity_level")$obs_actlvl(rf,i) = obs_actlvl(rf,i);
-    report_farm(rf,year,k,i,"observed","output_value")$obs_outval(rf,i) = obs_outval(rf,i);
-    report_farm(rf,year,k,i,"diagnostic","cost_value_share_distance")$obs_actlvl(rf,i) = v_dist_cost_value_share.l(rf,i);
+
+    report_farm(rf,year,"all_costs",i,"estimated","total_cost") = SUM{k, obs_actlvl(rf,i) * v_cost_ha.l(rf,k,i)};
+    report_farm(rf,year,"all_costs",i,"estimated","total_cost_share") = {SUM{k, obs_actlvl(rf,i) * v_cost_ha.l(rf,k,i)}}/SUM{k,obs_cost(rf,k)};
+
+    report_farm(rf,year,"all costs",i,"observed","activity_level")$obs_actlvl(rf,i) = obs_actlvl(rf,i);
+    report_farm(rf,year,"all costs",i,"observed","outval")$obs_outval(rf,i) = obs_outval(rf,i);
+    report_farm(rf,year,"all cost",i,"observed","outval_share")$obs_outval(rf,i) = obs_outval(rf,i)/SUM{i1,obs_outval(rf,i1)};
+
+    report_farm(rf,year,"all_costs",i,"diagnostic","trgt_outvalue_share")$obs_outval(rf,i) = trans_outval_share(rf,i);
+    report_farm(rf,year,"all_costs",i,"diagnostic","cost_value_share_distance")$obs_actlvl(rf,i) = v_dist_cost_value_share.l(rf,i);
+
     report_farm(rf,year,k,i,"slack","upper_cost_ha")$[obs_actlvl(rf,i) AND obs_cost(rf,k)] = v_cost_ha_slack.l(rf,i,k);
     report_farm(rf,year,k,i,"slack","cost_less_outval")$obs_actlvl(rf,i) = v_cost_less_outval_slack.l(rf,i);
     report_farm(rf,year,k,i,"slack","rainfed_water")$rainfed(rf,i) = v_rainfed_slack.l(rf,i);
@@ -533,6 +566,7 @@ $  endif.dist
 *----------------------------------------------------------------------------------------------------------
 EXECUTE_UNLOAD "%OUTPUT_GDX%",
       report_farm,report_model
+      obs_outval_share_file,trans_outval_share,trans_outval_share_file_1,trans_outval_share_file
   ;
 
 
