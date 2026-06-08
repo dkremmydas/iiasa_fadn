@@ -244,6 +244,7 @@ dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder), recursive = TRUE)
 
 
 ## [TABLE_AB] ----
+#' ------------------------------------------------------------------------------
 
 tmp1 <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB.RDS"))[order(YEAR, decreasing = T)]
 
