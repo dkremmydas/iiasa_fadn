@@ -46,7 +46,7 @@ for %%i in (%NUTS0_LIST%) do (
     REM Loop over each year
     for %%j in (%YEARS_LIST%) do (
         REM Append the command line to the file
-        echo :::%gams_executable% %code_dir%/05_2_cost_allocation_new_approach_hpd.gms --RUN_NUTS0="%%i" --DIST_TYPE="L1" --RUN_YEAR="%%j" --CONTROLLED=1 --HPD_DATA_GDX="%DATABASE_DIR%\05_cost_allocation\hpd_input_data_new_approach.gdx" --OUTPUT_GDX="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.new_approach.gdx" curdir="%CODE_DIR%" procDirPath="%DATABASE_DIR%" o=Nul lo=2 lf="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.new_approach.log" >> "%OUTPUT_FILE%"
+        echo :::%gams_executable% %code_dir%/05_2_cost_allocation_new_approach_hpd.gms --RUN_NUTS0="%%i" --DIST_TYPE="L2" --RUN_YEAR="%%j" --CONTROLLED=1 --HPD_DATA_GDX="%DATABASE_DIR%\05_cost_allocation\hpd_input_data_new_approach.gdx" --OUTPUT_GDX="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.new_approach.gdx" curdir="%CODE_DIR%" procDirPath="%DATABASE_DIR%" o=Nul lo=2 lf="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.new_approach.log" >> "%OUTPUT_FILE%"
     )
 
 )

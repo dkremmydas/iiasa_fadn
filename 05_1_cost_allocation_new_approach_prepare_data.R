@@ -81,6 +81,9 @@ CONFIG <- list(
   # parameter for the transformation of the TO share; it gives less weight to the activities that have a higher share; the more negative, the more weight is given to the activities with lower share
   trans_exp_param = -5, 
 
+  #maximum number of farms to include in a running cell
+  max_farms_run_cell = 150,
+
 
   # Costs groups in relation to allocation to crop/livestock sector
   costs_groups = list(
@@ -865,6 +868,93 @@ EXCEL.list[["FARMS_TO_EXCLUDE"]] <- list(
 
 )
 
+
+
+
+### [RCELLS] ----
+#' ------------------------------------------------------------------------------
+#' We will create the running cells (RCELLS) for the optimization. 
+#' The running cells are the combinations of YEAR, NUTS2, TF8 and TF14 
+#' that we will use for the optimization. We will create three levels of running cells:
+#' - Level 1: farm counts per YEAR+NUTS2
+#' - Level 2: farm counts per YEAR+NUTS2+TF8
+#' - Level 3: farm counts per YEAR+NUTS2+TF8+TF14
+#'  We target that the number of farms per running cell is below a certain threshold (CONFIG$max_farms_run_cell), so we will keep the whole cell if it is below the threshold and we will disaggregate it to the next level if it is above the threshold. We will keep all cells at level 3, even if they are above the threshold, to avoid losing farms. We will then cascade the farms through the three levels to get the final mapping of YEAR+ID to running cell.
+
+tmp1 = anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)
+
+# Level 1: farm counts per YEAR+NUTS2
+tmp2 = tmp1[, .(TF8 = NA, TF14 = NA, cell_type = "nuts2", .N), by = .(YEAR, NUTS0, NUTS2)]
+
+# Level 2: farm counts per YEAR+NUTS2+TF8, for NUTS2 regions exceeding threshold
+tmp3 = tmp1[
+  NUTS2 %in% tmp2[N > CONFIG$max_farms_run_cell, NUTS2],
+  .(TF14 = NA, cell_type = "nuts2+tf8", .N), by = .(YEAR, NUTS0, NUTS2, TF8)
+]
+
+# Level 3: farm counts per YEAR+NUTS2+TF8+TF14, for NUTS2+TF8 combinations still exceeding threshold
+tmp4 = merge(
+  tmp1,
+  tmp3[N > CONFIG$max_farms_run_cell, .(YEAR, NUTS2, TF8)],
+  by = c("YEAR", "NUTS2", "TF8")
+)[, .(cell_type = "nuts2+tf14", .N), by = .(YEAR, NUTS0, NUTS2, TF8, TF14)]
+
+# All run cells: levels 1 and 2 filtered by threshold; level 3 kept whole (no farms missed)
+RCELLS = rbindlist(list(
+  tmp2[N <= CONFIG$max_farms_run_cell],
+  tmp3[N <= CONFIG$max_farms_run_cell],
+  tmp4
+), use.names = TRUE, fill = TRUE)
+
+RCELLS[,name := paste0(YEAR, "_",  NUTS2, 
+ifelse(is.na(TF8),"",ifelse(is.na(TF14),paste0("_tf8=", TF8), paste0("_tf14=", TF8))))]
+
+
+### [YEAR_ID_RCELL] ----
+#' ------------------------------------------------------------------------------
+
+tmp1 = anti_join_dt(TABLE_AB, FARMS_TO_EXCLUDE)
+
+# Mapping of YEAR+ID to running cell — cascade farms through the three levels
+tmp5 = merge(                                          # nuts2-level farms
+  tmp1[, .(YEAR, ID, NUTS2, TF8, TF14)],
+  RCELLS[cell_type == "nuts2", .(YEAR, NUTS0, NUTS2, cell_type,name)],
+  by = c("YEAR", "NUTS2")
+)
+tmp5[, c("TF8", "TF14") := NA]
+
+tmp6 = merge(                                          # nuts2+tf8-level farms
+  anti_join_dt(
+    tmp1[, .(YEAR, ID, NUTS2, TF8, TF14)],
+    RCELLS[cell_type == "nuts2", .(YEAR, NUTS2)]
+  ),
+  RCELLS[cell_type == "nuts2+tf8", .(YEAR, NUTS0, NUTS2, TF8, cell_type,name)],
+  by = c("YEAR", "NUTS2", "TF8")
+)
+tmp6[, TF14 := NA]
+
+tmp7 = merge(                                          # nuts2+tf14-level farms
+  anti_join_dt(
+    anti_join_dt(
+      tmp1[, .(YEAR, ID, NUTS2, TF8, TF14)],
+      RCELLS[cell_type == "nuts2", .(YEAR, NUTS2)]
+    ),
+    RCELLS[cell_type == "nuts2+tf8", .(YEAR, NUTS2, TF8)]
+  ),
+  RCELLS[cell_type == "nuts2+tf14", .(YEAR, NUTS0, NUTS2, TF8, TF14, cell_type,name)],
+  by = c("YEAR", "NUTS2", "TF8", "TF14")
+)
+
+YEAR_ID_RCELL = rbindlist(list(tmp5, tmp6, tmp7), use.names = TRUE, fill = TRUE)
+
+EXCEL.list[["YEAR_ID_RCELL"]] <- list(
+  "Distribution of number of farms per cell" = YEAR_ID_RCELL[, .N, by = cell_type]
+)
+
+
+
+
+
 ### Sets ----
 #' ------------------------------------------------------------------------------
 
@@ -925,6 +1015,62 @@ GDX.list[["i_hfuels"]] <- list(
   data = data.table(CROP = c('CCRPPERMOTH','CVEGUG','CFLWUG','CTOBAC'))
 )  
 
+
+
+#### 'rcell' ----
+#' ------------------------------------------------------------------------------
+#' rcells
+
+GDX.list[["rcell"]] <- list(
+  domains = c("rcell"),
+  ts = paste0("running cells"),
+  data = unique(RCELLS[, .(name)])
+)
+
+
+
+#### 'rcells_year' ----
+#' ------------------------------------------------------------------------------
+#' rcells
+
+GDX.list[["year_rcell"]] <- list(
+  domains = c("year","rcell"),
+  ts = paste0("running cells"),
+  data = RCELLS[, .(YEAR, name)]
+)
+
+
+#### 'nuts0_rcells_year' ----
+#' ------------------------------------------------------------------------------
+#' rcells
+
+GDX.list[["year_nuts0_rcell"]] <- list(
+  domains = c("year","nuts0","rcell"),
+  ts = paste0("running cells to nuts0 and year"),
+  data = RCELLS[, .(YEAR,NUTS0,name)]
+)
+
+
+#### 'year_nuts0_rcell_f' ----
+#' ------------------------------------------------------------------------------
+#' rcells
+
+GDX.list[["year_nuts0_rcell_f"]] <- list(
+  domains = c("year","nuts0","rcell"),
+  ts = paste0("running cells to nuts0 and year"),
+  data = YEAR_ID_RCELL[, .(YEAR,NUTS0,name,ID)]
+)
+
+
+#### 'year_rcell_f' ----
+#' ------------------------------------------------------------------------------
+#' rcells
+
+GDX.list[["year_rcell_f"]] <- list(
+  domains = c("year","rcell","f"),
+  ts = paste0("running cells to nuts0 and year"),
+  data = YEAR_ID_RCELL[, .(YEAR,name,ID)]
+)
 
 
 #### 'nuts0' ----
@@ -1204,7 +1350,7 @@ costs.intensity_relevant = c("IFERT_V","IPROT_V")
 tmp1 = merge(
   merge(
     anti_join_dt(TABLE_I_WITH_QUANTILES[, .(ID, YEAR, CROP, YIELD.q)], FARMS_TO_EXCLUDE),
-    TABLE_AB[, .(ID, YEAR, NUTS2)],
+    YEAR_ID_RCELL[, .(ID, YEAR, RCELL=name)],
     by = c("ID", "YEAR")
   ),
   TABLE_H_med[cost_category %in% costs.intensity_relevant, .(ID, YEAR, cost_category)],
@@ -1228,7 +1374,7 @@ GDX.list[["yield_q"]] <- list(
 GDX.list[["crop_intensity_file"]] <- list(
   domains = c("year", "f","nuts2", "i","k", "yield_q"),
   ts = paste0("the yield quantile groups"),
-  data = tmp1[, .(YEAR, ID, NUTS2, CROP,cost_category, YIELD.q)]
+  data = tmp1[, .(YEAR, ID, RCELL, CROP,cost_category, YIELD.q)]
 )
 
 
