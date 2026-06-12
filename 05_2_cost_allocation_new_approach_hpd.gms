@@ -345,8 +345,10 @@ SCALAR crop_intensity_differential_2 "the differential when the crops differ by 
 * Variables
 * ------------------------------------------------------------
 Positive Variables
-    v_cost_ha(f,k,i)                  "estimated cost per hectare of farm-f for cost category-k for crop-i (eur/ha)"
 
+    v_cost_ha(k,i)                  "estimated cost per hectare of farm-f for cost category-k for crop-i (eur/ha)"
+ 
+*   residuals
     v_crop_intensity_slack(f1,f2,k,i) "the allowed slack for the crop intesntiy constraint"
 
     v_cost_precedence_slack(f,k,i1,i2) "the allowed slack for the crop precedence constraint"
@@ -359,8 +361,8 @@ Positive Variables
 
 $   iftheni.dist %DIST_TYPE%=="L1"
 
-    v_dist_up(f,i)
-    v_dist_down(f,i)
+    v_cost_ha_res_up(f,k,i)            "the residual of the cost per hectare  in the farm level"
+    v_cost_ha_res_down(f,k,i)            "the residual of the cost per hectare  in the farm level"
 
 $   endif.dist
 
@@ -371,6 +373,15 @@ Variables
     v_obj                             "the value of the objective"
     v_obj_f(f)                        "the value of the objective for each farm"
     v_dist_cost_value_share(f,i)      "for crop-i: the distance of the total cost share from the output value share"
+
+
+$   iftheni.dist %DIST_TYPE%=="L2"
+
+    v_cost_ha_res(f,k,i)            "the residual of the cost per hectare  in the farm level"
+
+$   endif.dist
+
+
 ;
 
 * ------------------------------------------------------------

@@ -105,18 +105,14 @@ CONFIG <- list(
   #' The years we did allocation estimations. It should be the same as in the file 05_1_cost_allocation_prepare_data.R.
   years = list(
     "2020" = c(2020),
-    "2019" = c(2019),
-    "2018" = c(2018)
-    #"2014-2020" = c(2014:2020)
+    "2014-2020" = c(2014:2020)
   ),
 
   #' Map of the years of the estimations to the years in the validation data.
   #' Name of the list is the year in ifmcap estimation data (year column) and the value is the year(s) in the validation data (year column).
   years_map = list(
-    #"2014-2020" = c("2015-2019", "2016", "2014", "2015", "2016", "2017", "2018", "2019"),
-    "2020" = c("2019/20"),
-    "2019" = c("2019", "2018/19"),
-    "2018" = c("2018",  "2017/18")
+    "2014-2020" = c("2015-2019", "2016", "2014", "2015", "2016", "2017", "2018", "2019","2019/20","2018/19","2017/18","2016/17","2015/16","2014/15")
+    #"2020" = c("2019/20")
   ),
 
   #' Map of the costs in the estimations to the costs in the validation data.
@@ -334,7 +330,7 @@ TABLE_AB <- merge(
 #' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
 
 COST_RESULTS = merge(
-  readRDS(file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$cost_results_farms_rds))[variable=="cost_ha"][,YEAR:=as.factor(YEAR)],
+  readRDS(file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$cost_results_farms_rds))[variable=="unit_cost_corr"][,YEAR:=as.factor(YEAR)],
   TABLE_AB[,.(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14)],
   by=c("ID", "YEAR")
 )[TF14 %in% CONFIG$TF14_to_keep]
@@ -421,8 +417,6 @@ EXCEL.list[["VALIDATION_DATA"]] <- list(
 #' comparing the cost estimation (mean.val) with the benchmark (benchmark.mean) for each NUTS0-year combination. 
 #' The metrics are estimated for each crop over all crop mean values of the results and the benchmark data
 
-VALIDATION_DATA[,year_ifmcap := as.numeric(as.character(year_ifmcap)) ]
-
 METRICS <- data.table(
   TF14 = character(),
   NUTS.res = character(),
@@ -441,7 +435,7 @@ for(cost_i in unique(VALIDATION_DATA$cost_ifmcap)) {
       COST_ESTIMATES[TF14%in%tf14.sel & cost == cost_i &  NUTS.res == NUTS.res.sel & YEAR %in% YEAR.sel],
       VALIDATION_DATA[cost_ifmcap == cost_i  & region_type == "NUTS0" & year_ifmcap %in% YEAR.sel ,
       .(benchmark.mean=mean(value),benchmark_lines=paste0(LINE,collapse = ",")), 
-      by = .(year_ifmcap, cost_ifmcap, activity_ifmcap, NUTS0)
+      by = .(year_ifmcap=as.factor(year_ifmcap), cost_ifmcap, activity_ifmcap, NUTS0)
       ],
       by.x = c("YEAR", "cost", "crop", "nuts"),
       by.y = c("year_ifmcap", "cost_ifmcap", "activity_ifmcap", "NUTS0")
@@ -554,14 +548,14 @@ tmp1 <- merge(
 tmp2 <- rbindlist(use.names = T, list(
   # count farms
   merge(
-    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = as.numeric(as.character(YEAR)), cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
+    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = YEAR, cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
     VALIDATION_DATA[, .(benchmark.mean = mean(value)), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
     by = c("NUTS0", "year_ifmcap", "cost_ifmcap", "activity_ifmcap")
   )[, .(variable = "all farms", value = .N), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
 
   # count farms with cost > 2*benchmark
   merge(
-    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = as.numeric(as.character(YEAR)), cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
+    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = YEAR, cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
     VALIDATION_DATA[, .(benchmark.mean = mean(value)), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
     by = c("NUTS0", "year_ifmcap", "cost_ifmcap", "activity_ifmcap")
   )[cost_est >= 2 * benchmark.mean][, .(variable = "farms exceeding 2xbenchmark", value = .N), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],

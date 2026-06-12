@@ -67,8 +67,14 @@ CONFIG <- list(
   load_folder = "04_impute",
 
   # what is the pattern of the gdx files to read in the load_folder (regular expression)
-  gdxfile_patt = "results*new_approach.gdx",
-  #gdxfile_patt = "results_test*.gdx",
+  #gdxfile_patt = "results*new_approach.gdx",
+  gdxfile_patt = "results.??.gdx",
+
+    # The years we are going to make input allocation estimations
+  years = list(
+    "2020" = c(2020),
+    "2014-2020" = c(2014:2020)
+  ),
 
   # what is the directory to save the data from this step
   save_folder = "05_cost_allocation"
@@ -143,31 +149,35 @@ print(CONFIG)
 # Load data ----
 #' ------------------------------------------------------------------------------
 
+
 ## [TABLE_AB] ----
-#' ------------------------------------------------------------------------------
 
 tmp1 <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB.RDS"))[order(YEAR, decreasing = T)]
 
+TABLE_AB <- list()
+
+for (y in names(CONFIG$years)) {
+  TABLE_AB <- rbindlist(use.names = T, list(
+    TABLE_AB,
+    tmp1[YEAR %in% CONFIG$years[[y]]][, .(
+      YEAR = y, NUTS0 = head(NUTS0, 1), NUTS2 = head(NUTS2, 1), NUTS1 = head(NUTS1, 1),
+      TF14 = head(TF14, 1), TF8 = head(TF8, 1), SIZ6 = head(SIZ6, 1), SIZC = head(SIZC, 1),
+      ORGANIC = head(ORGANIC, 1), SYS02 = head(SYS02, 1)
+    ), by = ID]
+  ))
+}
+
 TABLE_AB <- merge(
-  tmp1,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data, "dictionary.xlsx"), "TF14"))[, .(TF14, TF14.text, TF8.text, TF3.text)],
-  by = "TF14"
+  TABLE_AB,
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "ESC"))[, .(SIZC = ESC, ESC6.text = factor(ESC6.text))],
+  all.x = T, by = "SIZC"
 )
 
-
-## [COST_RESULTS_MODEL] ----
-#' ------------------------------------------------------------------------------
-#' The cost allocation results are in the results*.gdx files in the load_folder.
-#' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
-
-
-COST_RESULTS_MODEL <- read_from_many_gdxs(
-  symbol = "report_model",
-  gdxfile_patt = paste0(CONFIG$database_dir, "/", CONFIG$save_folder, "/", CONFIG$gdxfile_patt),
-  custom_colnames = c("YEAR", "nuts2", "variable")
-)$DATA
-
-saveRDS(COST_RESULTS_MODEL, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS_MODEL.RDS"))
+TABLE_AB <- merge(
+  TABLE_AB,
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "TF14"))[, .(TF14, TF3.text = factor(TF3.text))],
+  all.x = T, by = "TF14"
+)
 
 
 ## [COST_RESULTS_FARMS] ----
@@ -179,10 +189,9 @@ saveRDS(COST_RESULTS_MODEL, file.path(CONFIG$database_dir, CONFIG$save_folder, "
 COST_RESULTS_FARMS <- read_from_many_gdxs(
   symbol = "report_farm",
   gdxfile_patt = paste0(CONFIG$database_dir, "/", CONFIG$save_folder, "/", CONFIG$gdxfile_patt),
-  custom_colnames = c("ID", "YEAR", "cost", "crop", "source","variable")
+  custom_colnames = c("ID","variable", "YEAR", "cost", "crop" )
 )$DATA
 
-COST_RESULTS_FARMS[,YEAR:=as.numeric(as.character(YEAR))]
 
 
 
@@ -191,8 +200,8 @@ COST_RESULTS_FARMS[,YEAR:=as.numeric(as.character(YEAR))]
 #' Average values for NUTS0,NUTS1,NUTS2
 
 tmp1 = merge(
-  COST_RESULTS_FARMS[variable=="cost_ha",.(ID,YEAR,cost,crop,value)],
-  TABLE_AB[,.(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14)],
+  COST_RESULTS_FARMS[variable=="unit_cost_corr",.(ID,YEAR,cost,crop,value)],
+  TABLE_AB[,.(ID, YEAR=as.factor(YEAR), NUTS0, NUTS1, NUTS2, TF14)],
   by=c("ID", "YEAR")
 )
 
@@ -222,34 +231,9 @@ COST_ESTIMATES <- rbindlist(use.names = T, list(
 
 
 
-
-
-## [COST_RESULTS_FARMS_EXCEL] ----
-#' ------------------------------------------------------------------------------
-#' The cost allocation results are in the results*.gdx files in the load_folder.
-#' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
-
-EXCEL.list[["COST_RESULTS_FARMS"]] = list(
-  "Total cost per activity and farm" = dcast(
-    rbindlist(use.names = T, list(
-    COST_RESULTS_FARMS[variable=="cost_ha",.(variable="est cost/ha",value = sum(value)), by = .(ID, YEAR, crop)],
-    COST_RESULTS_FARMS[variable=="total_cost",.(variable="est cost",value = sum(value)), by = .(ID, YEAR, crop)],
-    COST_RESULTS_FARMS[variable=="total_cost_share",.(variable="est cost share",value = sum(value)), by = .(ID, YEAR, crop)],
-    COST_RESULTS_FARMS[variable=="outval_share",.(variable="obs outval share",value = sum(value)), by = .(ID, YEAR, crop)],
-    COST_RESULTS_FARMS[variable=="trgt_outvalue_share",.(variable="trgt outval share",value = sum(value)), by = .(ID, YEAR, crop)]
-  )),
-  ID + YEAR + crop ~ variable,
-  value.var = "value",
-  )[, c("ID", "YEAR", "crop", "est cost/ha", "est cost", "est cost share", "obs outval share", "trgt outval share"), with=FALSE]
-)
-
-
-
 # Save data ----
 #' ------------------------------------------------------------------------------
-
-saveRDS(COST_RESULTS_MODEL, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS_MODEL.RDS"))
 saveRDS(COST_RESULTS_FARMS, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS_FARMS.RDS"))
 saveRDS(COST_ESTIMATES, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_ESTIMATES.RDS"))
 
-save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
+

@@ -29,7 +29,7 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  The script loops over all TF14-NUTS2 combinations for a NUTS0 and a YEAR
 
 * NUTS2, NUTS3
-$  SET RUN_NUTS0 "EL"
+$  SET RUN_NUTS0 "DE"
 
 $  SET RUN_YEAR  "2014-2020"
 
@@ -39,7 +39,7 @@ $  SET RUN_YEAR  "2014-2020"
 
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
 
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.EL.gdx"
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.DE.gdx"
 
 
 $ENDIF.controlled
@@ -177,6 +177,9 @@ Parameters
     sd0_cur(k,i)
     w(f)            "farm sampling weight"
     actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
+
+    sigmaK(k) "scale parameter for residuals by cost category";
+
 ;
 
     y(f,i) = SUM{year,y_file(year,f,i)};
@@ -186,8 +189,11 @@ Parameters
     w(f) = SUM{year,w_file(year,f) };
     actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
 
+
+
+
 Scalar
-    lambdaFit       "relative weight on data-fit term" /0.000/
+    lambdaFit       "relative weight on data-fit term" /1/
     epsDiv          "small positive number to avoid division by zero" /1e-9/
 ;
 
@@ -241,8 +247,14 @@ objPrior..
     zPrior =E= sum((k,i)$[beta0_cur(k,i)], sqr((beta(k,i) - beta0_cur(k,i)) / (2*sd0_cur(k,i) + epsDiv)));
 
 * Data fit penalty (weighted least squares on residuals)
+*objFit..
+*    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*e(rf,k) );
 objFit..
-    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*e(rf,k) );
+    zFit =E= sum((rf,k)$[c(rf,k)],
+        w(rf)*sqr(e(rf,k) / (sigmaK(k) + epsDiv))
+    );
+
+
 
 objTotal..
     z =E= zPrior + lambdaFit*zFit;
@@ -292,6 +304,17 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     rf(f)$[year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)] = YES;
     beta0_cur(k,i)   = beta0(year,nuts2,tf14,k,i);
     sd0_cur(k,i) = sd0(year,nuts2,tf14,k,i);
+
+
+    sigmaK(k) = sqrt(
+         sum(rf$c(rf,k), sqr(c(rf,k) - sum(i$y(rf,i), y(rf,i)*beta0_cur(k,i))))
+         /
+         max(1, sum(rf$c(rf,k), 1))
+    );
+
+    sigmaK(k)$(sigmaK(k)=0) = 1;
+
+
 
     option kill = defCost;  option kill = coeffSum;
     option kill = objPrior;  option kill = objFit;  option kill = objTotal;
