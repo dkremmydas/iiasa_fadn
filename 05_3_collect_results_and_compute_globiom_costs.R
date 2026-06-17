@@ -244,8 +244,7 @@ COST_ESTIMATES <- rbindlist(use.names = T, list(
 # Save data ----
 #' ------------------------------------------------------------------------------
 
-saveRDS(COST_RESULTS_MODEL, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS_MODEL.RDS"))
-saveRDS(COST_RESULTS_FARMS, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS_FARMS.RDS"))
+saveRDS(COST_RESULTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS.RDS"))
 saveRDS(COST_ESTIMATES, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_ESTIMATES.RDS"))
 
-save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
+#save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
