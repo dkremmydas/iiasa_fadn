@@ -74,6 +74,8 @@ CONFIG <- list(
 
    TF14_to_keep = c("15", "16"),
 
+   max_ratio_across_eu = 5,
+
   # what is the pattern of the gdx files to read in the load_folder (regular expression)
   gdxfile_patt = "results.??.*.gdx",
   #gdxfile_patt = "results_test*.gdx",
@@ -559,9 +561,15 @@ tmp3 = copy(tmp2)
 tmp3[, NUTS0 := substr(GLOBIOM_NUTS_ID, 1, 2)]
 tmp3 = merge(tmp3, CROPTECH_SHIFT_PARAM, by = c("NUTS0", "GLOBIOM_Species"), all.x = TRUE)
 
-tmp3[!is.na(HI) & !is.na(IR) & !is.na(ratio_IR_HI) & ratio_IR_HI > 0 & HI > IR, HI := IR / ratio_IR_HI]
-tmp3[!is.na(LI) & !is.na(HI) & !is.na(ratio_HI_LI) & ratio_HI_LI > 0 & LI > HI, LI := HI / ratio_HI_LI]
-tmp3[!is.na(SS) & !is.na(LI) & !is.na(ratio_LI_SS) & ratio_LI_SS > 0 & SS > LI, SS := LI / ratio_LI_SS]
+# Ratio-based correction: ratio must be > 1, otherwise dividing makes the violation worse
+tmp3[!is.na(HI) & !is.na(IR) & !is.na(ratio_IR_HI) & ratio_IR_HI > 1 & HI > IR, HI := IR / ratio_IR_HI]
+tmp3[!is.na(LI) & !is.na(HI) & !is.na(ratio_HI_LI) & ratio_HI_LI > 1 & LI > HI, LI := HI / ratio_HI_LI]
+tmp3[!is.na(SS) & !is.na(LI) & !is.na(ratio_LI_SS) & ratio_LI_SS > 1 & SS > LI, SS := LI / ratio_LI_SS]
+
+# Fallback: clamp any violations that the ratio correction couldn't fix (missing/inverted ratio)
+tmp3[!is.na(HI) & !is.na(IR) & HI > IR, HI := IR * 0.95]
+tmp3[!is.na(LI) & !is.na(HI) & LI > HI, LI := HI * 0.95]
+tmp3[!is.na(SS) & !is.na(LI) & SS > LI, SS := LI * 0.95]
 
 tmp4 = melt(
   tmp3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, SS, LI, HI, IR)],
@@ -599,8 +607,86 @@ GLOBIOM_COSTS_SHIFTED_1 = tmp5[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPT
 
 ## [GLOBIOM_COSTS_SHIFTED_2] ----
 #' ------------------------------------------------------------------------------
-#' For each year, the estimated costs per ha for each NUTS2, summed across all cost types for a given crop and production system, should not exceed the value of production per ha.
+#' For each NUTS2, summed across all cost types for a given crop AND summed across all production systems, should not exceed the value of production per ha.
 
+tmp1 = copy(GLOBIOM_COSTS_SHIFTED_1)
+
+# Compute area-weighted total cost and total output value per NUTS2 x YEAR x Species
+tmp2 = tmp1[, .(
+  total_cost   = sum(cost_total.perha.shifted_1 * Area, na.rm = TRUE),
+  total_outval = sum(Output_value, na.rm = TRUE)
+), by = .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species)]
+
+tmp2[, valid.cost_total := total_cost <= total_outval]
+tmp2[, scale_factor := ifelse(!valid.cost_total & total_cost > 0,
+                               (0.95 * total_outval) / total_cost,
+                               1.0)]
+
+tmp3 = merge(
+  tmp1,
+  tmp2[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, valid.cost_total, scale_factor)],
+  by = c("YEAR", "GLOBIOM_NUTS_ID", "GLOBIOM_Species"),
+  all.x = TRUE
+)
+
+tmp3[, cost_total.perha.shifted_2 := cost_total.perha.shifted_1 * scale_factor]
+tmp3[scale_factor < 1, cost_total.perha.source := "aggregate_cost_corrected"]
+
+kable_print(
+  caption = "Entries where aggregate cost exceeds output value (before correction)",
+  tmp2[valid.cost_total == FALSE],
+  digits.cur = 2
+)
+
+GLOBIOM_COSTS_SHIFTED_2 = tmp3[, .(
+  YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,
+  Area, Production, Yield, Price, Output_value, outval.perha,
+  cost_total.perha, cost_total.perha.shifted_1, cost_total.perha.shifted_2,
+  cost_total.perha.source, valid.cost_prodval, valid.cost_total
+)]
+
+
+## [GLOBIOM_COSTS_SHIFTED_e] ----
+#' ------------------------------------------------------------------------------
+#' Looking at the EU-wide range for a given crop/production system combination (e.g. wheat, low-input rainfed), 
+#' the minimum and maximum NUTS2 estimates should not exceed the EU median by more than a factor of CONFIG$max_ratio_across_eu.
+#' In order to correct, trim the higher value to have the factor of 3
+#' In case there is a single correction for NUTS2xCROP, shift the distribution of all CROPTECH
+
+tmp1 = copy(GLOBIOM_COSTS_SHIFTED_2)
+
+# EU-wide average per YEAR x Species x CROPTECH
+tmp2 = tmp1[, .(
+  eu_avg = median(cost_total.perha.shifted_2, na.rm = TRUE)
+), by = .(YEAR, GLOBIOM_Species, CROPTECH)]
+
+tmp3 = merge(tmp1, tmp2, by = c("YEAR", "GLOBIOM_Species", "CROPTECH"), all.x = TRUE)
+
+tmp3[, cost_total.perha.shifted_3 := cost_total.perha.shifted_2]
+
+# Trim: cap values more than 3x above EU average; 
+tmp3[!is.na(eu_avg) & cost_total.perha.shifted_3 > CONFIG$max_ratio_across_eu * eu_avg,
+     cost_total.perha.shifted_3 := CONFIG$max_ratio_across_eu * eu_avg]
+
+tmp3[, valid.eu_range := cost_total.perha.shifted_2 == cost_total.perha.shifted_3]
+tmp3[valid.eu_range == FALSE, cost_total.perha.source := "eu_range_corrected"]
+
+kable_print(
+  caption = "Entries outside the EU-wide factor-of-3 range (before correction)",
+  tmp3[valid.eu_range == FALSE, .(
+    YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,
+    cost_total.perha.shifted_2, eu_avg,
+    ratio = cost_total.perha.shifted_2 / eu_avg
+  )],
+  digits.cur = 2
+)
+
+GLOBIOM_COSTS_SHIFTED_e = tmp3[, .(
+  YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,
+  Area, Production, Yield, Price, Output_value, outval.perha,
+  cost_total.perha, cost_total.perha.shifted_1, cost_total.perha.shifted_2, cost_total.perha.shifted_e,
+  cost_total.perha.source, valid.cost_prodval, valid.cost_total, valid.eu_range
+)]
 
 
 # Save data ----
