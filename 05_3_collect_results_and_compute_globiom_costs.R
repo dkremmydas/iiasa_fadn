@@ -190,6 +190,7 @@ TABLE_AB <- merge(
 #' ------------------------------------------------------------------------------
 #' The cost allocation results are in the results*.gdx files in the load_folder.
 #' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
+#' We will remove entries with too many crops (4 and more)
 
 tmp1 <- read_from_many_gdxs(
   symbol = "report_farm",
@@ -198,13 +199,22 @@ tmp1 <- read_from_many_gdxs(
   filters = list(variable = c("unit_cost_corr"))
 )$DATA
 
-
 tmp1 <- merge(
   tmp1, TABLE_AB,
   by = c("ID", "YEAR")
 )
 
-COST_RESULTS <- tmp1[TF14 %in% CONFIG$TF14_to_keep & ! cost=="VALUE_ADDED"]
+
+tmp2 = tmp1[TF14 %in% CONFIG$TF14_to_keep]
+
+#Number of crops per ID and YEAR
+tmp3 = tmp2[cost=="VALUE_ADDED",.N,by=.(YEAR,ID)]
+
+
+COST_RESULTS <- anti_join_dt(
+  tmp1,
+  tmp3[N>3][,-c("N")]
+)[! cost=="VALUE_ADDED"]
 
 
 
@@ -303,42 +313,6 @@ EXCEL.list[["GLOBIOM_OUTVAL"]] = list(
 
 
 
-## [GLOBIOM_OUTVAL_CROPTECH_RATIOS] ----
-#' ------------------------------------------------------------------------------
-#' The ratios of output values between the CROPTECH for the same NUTS2-CROP-YEAR
-#'
-
-tmp1 = GLOBIOM_OUTVAL[
-  , .(outval.perha = mean(outval.perha)),
-  by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, YEAR, CROPTECH)
-]
-
-tmp2 = rbindlist(use.names = T, list(
-  merge(
-    tmp1[CROPTECH == "LI"],
-    tmp1[CROPTECH == "SS", .(GLOBIOM_NUTS_ID, GLOBIOM_Species, YEAR, CROPTECH_ref = "SS", outval.perha.ref = outval.perha)],
-    by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "YEAR")
-  ),
-  merge(
-    tmp1[CROPTECH == "HI"],
-    tmp1[CROPTECH == "LI", .(GLOBIOM_NUTS_ID, GLOBIOM_Species, YEAR, CROPTECH_ref = "LI", outval.perha.ref = outval.perha)],
-    by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "YEAR")
-  ),
-  merge(
-    tmp1[CROPTECH == "IR"],
-    tmp1[CROPTECH == "HI", .(GLOBIOM_NUTS_ID, GLOBIOM_Species, YEAR, CROPTECH_ref = "HI", outval.perha.ref = outval.perha)],
-    by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "YEAR")
-  )
-))
-
-tmp2[, ratio := ifelse(!is.na(outval.perha.ref) & outval.perha.ref > 0, outval.perha / outval.perha.ref, NA_real_)]
-
-GLOBIOM_OUTVAL_CROPTECH_RATIOS = tmp2[, .(
-  GLOBIOM_NUTS_ID, GLOBIOM_Species, YEAR, CROPTECH, CROPTECH_ref, outval.perha, outval.perha.ref, ratio
-)]
-
-
-
 
 ## [GLOBIOM_COSTS_2020] ----
 #' ------------------------------------------------------------------------------
@@ -360,6 +334,16 @@ tmp1 = merge(
   by = "nuts"
 )
 
+tmp1 = tmp1[,.(q25=weighted.mean(q25,N),
+        q50=weighted.mean(q50,N),
+        q75=weighted.mean(q75,N),
+        q90=weighted.mean(q90,N),
+        N=mean(N),
+        crop=paste0(crop,collapse="+")
+        ),
+      by=.(nuts,YEAR,cost,TF14,NUTS.res,GLOBIOM_Species,GLOBIOM_GEO)]
+
+tmp1[GLOBIOM_Species=="BeaD" & GLOBIOM_GEO=="HU32"]
 
 #Merge with the GLOBIOM_OUTVAL for year 2020 and CROPTECH=HI that shows the available GLOBIOM cells - NUTS2 level
 tmp2 = rbindlist(use.names = T,list(
@@ -503,35 +487,56 @@ tmp5 = rbindlist(use.names = T,list(
 tmp5[is.na(source) & !is.na(cost_ha),source:="EU/2020"]
 
 
+
+#Normalize for different CROPTECH. If in a cell (NUTS2+crop+year) there are more than one technology present, use the Output_value ratios to correct.
+# Take as truth the most intensive technology, i.e. IR > HI > LI > SS
+
+croptech_priority = c("IR" = 4L, "HI" = 3L, "LI" = 2L, "SS" = 1L)
+
+# One GLOBIOM_NUTS_ID can map to multiple FADN NUTS2 rows, creating identical duplicates;
+# all cost/outval lookups are at GLOBIOM_NUTS_ID level so duplicates carry no new information.
+tmp5 = unique(tmp5, by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH"))
+
+tmp6 = rbindlist(lapply(
+  split(copy(tmp5), by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species")),
+  function(cell) {
+    cell[, cost_ha.new := cost_ha]
+    tech_order = names(sort(croptech_priority[cell$CROPTECH], decreasing = TRUE))
+    for (i in seq_along(tech_order)[-length(tech_order)]) {
+      upper = cell[CROPTECH == tech_order[i]]
+      if (is.na(upper$cost_ha)) next
+      cell[
+        CROPTECH == tech_order[i + 1L] &
+          is.na(cost_ha) &
+          !is.na(outval.perha) & upper$outval.perha > 0 & 
+          (cost_ha/upper$cost_ha)<(outval.perha/upper$outval.perha),
+        cost_ha.new := upper$cost_ha * (outval.perha / upper$outval.perha)
+      ]
+    }
+    cell
+  }
+))
+
+tmp6[cost_ha.new!=cost_ha,source:=paste0(source,"+adj_outval_ratio")]
+tmp6[,cost_ha:=NULL]
+setnames(tmp6,"cost_ha.new","cost_ha")
+
+
+GLOBIOM_COSTS_2020 = copy(tmp6)
+
+
 EXCEL.list[["GLOBIOM_COSTS_2020"]] = list(
 
-  "Source of cost_ha" = tmp5[,.N,by=source],
+  "Source of cost_ha" = GLOBIOM_COSTS_2020[,.N,by=source],
 
-  "Source of cost_ha (details)" = dcast(tmp5,NUTS0+source~GLOBIOM_Species,value.var="source",length),
+  "Source of cost_ha (details)" = dcast(GLOBIOM_COSTS_2020,NUTS0+source~GLOBIOM_Species,value.var="source",length),
 
-  "NUTS0 and Crops with still cost_ha==NA" = dcast(tmp5[is.na(cost_ha)],NUTS0~GLOBIOM_Species,value.var="source",length),
+  "NUTS0 and Crops with still cost_ha==NA" = dcast(GLOBIOM_COSTS_2020[is.na(cost_ha)],NUTS0~GLOBIOM_Species,value.var="source",length),
 
-  "Ratios of cost/ha to outval/ha" =  tmp5[,as.list(quantile(cost_ha/outval.perha,na.rm=T)),by=GLOBIOM_Species]
+  "Ratios of cost/ha to outval/ha" =  GLOBIOM_COSTS_2020[,as.list(quantile(cost_ha/outval.perha,na.rm=T)),by=GLOBIOM_Species]
 
 )
 
-
-
-
-#Now, use the GLOBIOM_OUTVAL_CROPTECH_RATIOS to infer the cost_ha for the other CROPTECH and all remaining GLOBIOM_OUTVAL entries
-
-#LI
-merge(
-  GLOBIOM_OUTVAL[YEAR==2020 & CROPTECH=="LI"],
-  tmp3[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,cost_ha.HI=cost_ha)],
-  by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species"),
-  all.x=T
-)
-
-
-
-
-GLOBIOM_COSTS_2020 = tmp5[,.(YEAR,GLOBIOM_NUTS_ID,GLOBIOM_Species, CROPTECH, Area ,Production ,Yield,Price,Output_value,cost_total.perha,source )]
 
 
 
@@ -555,31 +560,32 @@ tmp2 = rbindlist(use.names = T,list(
 
   #2000
   merge(
-    GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_total.perha,source)],
+    GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_ha,source)],
     tmp1[YEAR==2000],
     by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
-  )[, cost_total.perha:= cost_total.perha*outval.index][],
+  )[, cost_ha:= cost_ha*outval.index][],
 
   #2010
   merge(
-    GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_total.perha,source)],
+    GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_ha,source)],
     tmp1[YEAR==2010],
     by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
-  )[, cost_total.perha:= cost_total.perha*outval.index][],
+  )[, cost_ha:= cost_ha*outval.index][],
 
   #2020
   merge(
-    GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_total.perha,source)],
+    GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_ha,source)],
     tmp1[YEAR==2020],
     by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
-  )[, cost_total.perha:= cost_total.perha*outval.index][]
+  )[, cost_ha:= cost_ha*outval.index][]
 
 
 
 ))
 
 
-GLOBIOM_COSTS = tmp2[,.(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, Area, Production, Yield, Price, Output_value, cost_total.perha, source)]
+GLOBIOM_COSTS = tmp2[,.(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, Area, 
+Production, Yield, Price, Output_value, cost_ha, source)]
 
 
 ## [CROPTECH_SHIFT_PARAM] ----

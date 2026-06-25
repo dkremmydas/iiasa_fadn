@@ -82,70 +82,73 @@ CONFIG <- list(
     costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE")  
   ),
 
+  
+
   # Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
   costs_to_crops = list(
     "ICNTR_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG"
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "IELE_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "IFULS_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "LABOR_VALUE" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "ICRPOTH_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "IFERT_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "IPROT_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "IWATR_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "ISED_V" = c(
-      "CARALNDSED", "CARAOTH", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "COAT", "CPEA", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CRICE",
       "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG","CNUT",,"CCITRFRUT","CFRUTTRPL"
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
+    #       "CNUT",,"CCITRFRUT","CFRUTTRPL"
     #       "CAPL","CBERRY","CNURS","CPEACH","CPEAR","CWINE","CGRPTAB",
     #        "COLV","COLVOIL",
     "IHFULS_V" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
+      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
       "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
       "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CFLND","CRG","CGRSXRG",
+    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
     "VALUE_ADDED" = c(
       "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
       "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
@@ -718,11 +721,20 @@ tmp3 <- merge(
   allow.cartesian = T
 )
 
+#Remove crops that are not relevant to the costs
+tmp4 = merge(
+  tmp3,
+  list_flat_to_DT(CONFIG$costs_to_crops,c("CROP","cost_category")),
+  by=c("CROP","cost_category")
+)
+
+
+
 # Compute the weighted average theta coefficient
 # Cascade: first YEAR-NUTS2-TF14-ORGANIC; if num of obs < 5, NUTS2-TF14; if num of obs <5, NUTS0 - TF14
 
 THETA_PRIOR <- cascaded_aggregation(
-  cascade_dt = tmp3,
+  cascade_dt = tmp4,
   cascade_value_col = "cost.perc",
   cascade_function = "weighted.mean",
   cascade_weight_col = "w",
@@ -761,6 +773,13 @@ tmp3 <- merge(
   tmp2,
   THETA_PRIOR[, .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category, theta_prior = weighted.mean)],
   by = c("YEAR", "NUTS0", "NUTS2", "TF14", "CROP", "cost_category")
+)
+
+#Remove crops that are not relevant to the costs
+tmp3 = merge(
+  tmp3,
+  list_flat_to_DT(CONFIG$costs_to_crops,c("CROP","cost_category")),
+  by=c("CROP","cost_category")
 )
 
 
