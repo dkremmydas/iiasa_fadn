@@ -218,6 +218,42 @@ COST_RESULTS <- anti_join_dt(
 
 
 
+## [FADN_OUTVAL] ----
+#' ------------------------------------------------------------------------------
+
+tmp1 <- read_from_many_gdxs(
+  symbol = "report_farm",
+  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$save_folder, CONFIG$gdxfile_patt),
+  custom_colnames = c("ID", "variable", "YEAR", "cost", "crop"),
+  filters = list(variable = c("actlvl","outval","outval_ha"))
+)$DATA
+
+tmp2 = dcast(
+  tmp1,
+  ID+YEAR+crop~variable,
+  value.var = "value"
+)
+
+FADN_OUTVAL = merge(
+  tmp2,
+  COST_RESULTS[,.(cost=sum(value)),by=.(ID,YEAR,crop)],
+  by=c("ID","YEAR","crop")
+)
+
+FADN_OUTVAL[,cost_ha:=cost/actlvl]
+
+EXCEL.list[["FADN_OUTVAL"]] = list(
+
+  "Distribution of cost_ha to outval_ha per crop (YEAR-2020)" =
+   merge(
+    FADN_OUTVAL[YEAR==2020, as.list(quantile(cost_ha / outval_ha, na.rm = TRUE)), by = .(crop)],
+    data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+    by="crop"
+   )
+
+)
+
+
 
 ## [COST_ESTIMATES] ----
 #' ------------------------------------------------------------------------------
@@ -296,7 +332,37 @@ GLOBIOM_OUTVAL[,outval.perha:=Price*Yield]
 
 EXCEL.list[["GLOBIOM_OUTVAL"]] = list(
 
-  "Distribution of outval/ha per crop (YEAR==2020)" = GLOBIOM_OUTVAL[YEAR==2020,as.list(quantile(outval.perha)),by=GLOBIOM_Species]
+  "Distribution of outval/ha per crop (YEAR==2020)" = GLOBIOM_OUTVAL[YEAR==2020,as.list(quantile(outval.perha)),by=GLOBIOM_Species],
+
+  "Comparison of GLOBIOM vs FADN outval/ha by crop (EU-wide, area-weighted mean 2020)" =
+    merge(
+      merge(
+        FADN_OUTVAL[YEAR == "2020", .(outval_EU = sum(outval), area_EU = sum(actlvl)), by = crop],
+        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+        by = "crop"
+      )[, .(outval.perha.FADN = sum(outval_EU) / sum(area_EU)), by = GLOBIOM_Species],
+      GLOBIOM_OUTVAL[YEAR == 2020, .(outval.perha.GLOBIOM = sum(Output_value) / sum(Area)), by = GLOBIOM_Species],
+      by = "GLOBIOM_Species"
+    )[, ratio_GLOBIOM_FADN := outval.perha.GLOBIOM / outval.perha.FADN][],
+
+    "Comparison of GLOBIOM vs FADN outval/ha by crop (EU-wide, distribution of outpuval/ha, 2020)" = 
+      dcast(
+        rbindlist(use.names = T, list(
+          melt(
+            merge(
+              FADN_OUTVAL[YEAR == "2020", as.list(quantile(outval_ha)), by = crop],
+              data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+              by = "crop"
+            )[, -c("crop")][, lapply(.SD, mean), by = GLOBIOM_Species],
+            id.vars = "GLOBIOM_Species", variable.name = "q"
+          )[, source := "fadn"],
+          melt(
+            GLOBIOM_OUTVAL[YEAR == 2020, as.list(quantile(outval.perha)), by = GLOBIOM_Species],
+            id.vars = "GLOBIOM_Species", variable.name = "q"
+          )[, source := "globiom"]
+        )),
+        GLOBIOM_Species + source ~ q
+      )
 
 )
 
@@ -536,8 +602,6 @@ EXCEL.list[["GLOBIOM_COSTS_2020"]] = list(
   "Ratios of cost/ha to outval/ha" =  GLOBIOM_COSTS_2020[,as.list(quantile(cost_ha/outval.perha,na.rm=T)),by=GLOBIOM_Species]
 
 )
-
-
 
 
 
