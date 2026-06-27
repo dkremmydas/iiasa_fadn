@@ -72,7 +72,7 @@ CONFIG <- list(
   yield_cell_min_size = 60,
 
   # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data) or none (in this case, we will not include any labor cost in the allocation and we will not add the wage as a separate cost category)
-  labour_type = "none", # options: "opportunity_cost" or "paid_labor" or "none"
+  labour_type = "paid_labor", # options: "opportunity_cost" or "paid_labor" or "none"
 
 
   # Costs groups in relation to allocation to crop/livestock sector

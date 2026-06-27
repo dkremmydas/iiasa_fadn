@@ -32,6 +32,7 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 $  SET RUN_NUTS0 "EL"
 
 $  SET RUN_YEAR  "2014-2020"
+*$  SET RUN_YEAR  "2014-2020"
 
 *   If you define RUN_NUTS2, define also RUN_TF14
 *$  SET RUN_NUTS2 "EL64"
@@ -39,7 +40,7 @@ $  SET RUN_YEAR  "2014-2020"
 
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
 
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.EL.gdx"
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.EL.2014-2020.gdx"
 
 
 $ENDIF.controlled
@@ -341,14 +342,19 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)  = beta0_cur(k,i);
     report_cell(year,nuts0,nuts2,tf14,"beta",k,i)  = beta.l(k,i);
 
-    report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) = beta.l(k,i);
+    report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) ) = beta.l(k,i);
+*and (sum(j, y(rf,j)*beta.l(k,j))) > 0
 
 *   Recommended robust correction after estimation using beta.l
-    report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)$(actlvl(rf,i) and (sum(j, y(rf,j)*beta.l(k,j))) > 0) =
+*and (sum(j, y(rf,j)*beta.l(k,j))
+    report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)$(actlvl(rf,i) > 0) =
        beta.l(k,i) * c(rf,k) / (sum(j, y(rf,j)*beta.l(k,j)) + epsDiv);
 
     report_farm(rf,"unit_cost","%RUN_YEAR%",k,i)$[actlvl(rf,i) AND c(rf,k)]     = report_cell(year,nuts0,nuts2,tf14,"beta",k,i) * y(rf,i) / actlvl(rf,i);
-    report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)$[actlvl(rf,i) AND c(rf,k)]     = report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)* [c(rf,k)/SUM{j,report_farm(rf,"beta_corr","%RUN_YEAR%",k,j)}] ;
+
+*   We correct so that always the unit_cost times the activity level over all activities equals the observed costs
+    report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)$[actlvl(rf,i) AND c(rf,k) AND NOT SAMEAS(k,"VALUE_ADDED") AND [SUM{j,actlvl(rf,j)*report_farm(rf,"unit_cost","%RUN_YEAR%",k,j)}]]     =
+         report_farm(rf,"unit_cost","%RUN_YEAR%",k,i)* c(rf,k)/[SUM{j,actlvl(rf,j)*report_farm(rf,"unit_cost","%RUN_YEAR%",k,j)}] ;
 
     report_farm(rf,"outval","%RUN_YEAR%","all costs",i)$[actlvl(rf,i)]     = y(rf,i) ;
     report_farm(rf,"actlvl","%RUN_YEAR%","all costs",i)$[actlvl(rf,i)]     = actlvl(rf,i) ;
@@ -361,8 +367,8 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     report_farm(rf,"validation","%RUN_YEAR%",k,"obs_cost") = c(rf,k);
     report_farm(rf,"validation","%RUN_YEAR%","all costs","obs_cost") = SUM{k,c(rf,k)};
 
-    report_farm(rf,"validation","%RUN_YEAR%",k,"est_cost") = SUM{i$actlvl(rf,i), report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)} ;
-    report_farm(rf,"validation","%RUN_YEAR%","all costs","est_cost") = SUM{[i,k]$[actlvl(rf,i) AND c(rf,k)], report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)};
+    report_farm(rf,"validation","%RUN_YEAR%",k,"est_cost") = SUM{i$actlvl(rf,i), actlvl(rf,i)*report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)} ;
+    report_farm(rf,"validation","%RUN_YEAR%","all costs","est_cost") = SUM{[i,k]$[actlvl(rf,i) AND c(rf,k)], actlvl(rf,i)*report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)};
 
 
     report_farm(rf,"diagnostics","%RUN_YEAR%","all costs","okSolve") = 0;

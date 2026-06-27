@@ -192,29 +192,64 @@ TABLE_AB <- merge(
 #' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
 #' We will remove entries with too many crops (4 and more)
 
-tmp1 <- read_from_many_gdxs(
+
+#get the frms that were solved ok
+tmp1 = read_from_many_gdxs(
+  symbol = "report_farm",
+  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$save_folder, CONFIG$gdxfile_patt),
+  custom_colnames = c("ID", "variable", "YEAR", "cost", "okSolve"),
+  filters = list(variable = c("diagnostics"))
+)$DATA[,.(ID,YEAR)]
+
+
+#Load the corrected unit costs
+tmp2 <- read_from_many_gdxs(
   symbol = "report_farm",
   gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$save_folder, CONFIG$gdxfile_patt),
   custom_colnames = c("ID", "variable", "YEAR", "cost", "crop"),
   filters = list(variable = c("unit_cost_corr"))
 )$DATA
 
-tmp1 <- merge(
-  tmp1, TABLE_AB,
+tmp2 = merge(
+  tmp2,tmp1,by=c("ID","YEAR")
+)
+
+#create an all costs category
+tmp3 = rbindlist(use.names = T,list(
+  tmp2,
+  tmp2[,.(value=sum(value,na.rm=T),cost="all costs"),by=.(ID,YEAR,variable,crop)]
+))
+
+tmp3 <- merge(
+  tmp3, TABLE_AB,
   by = c("ID", "YEAR")
 )
 
 
-tmp2 = tmp1[TF14 %in% CONFIG$TF14_to_keep]
+tmp4 = tmp3[TF14 %in% CONFIG$TF14_to_keep]
 
 #Number of crops per ID and YEAR
-tmp3 = tmp2[cost=="VALUE_ADDED",.N,by=.(YEAR,ID)]
+tmp5 = unique(tmp4[,.(ID,YEAR,crop)])[,.(N=.N),by=.(YEAR,ID)]
 
 
 COST_RESULTS <- anti_join_dt(
-  tmp1,
-  tmp3[N>3][,-c("N")]
+  tmp4,
+  tmp5[N>5][,-c("N")]
 )[! cost=="VALUE_ADDED"]
+
+
+
+
+EXCEL.list[["COST_RESULTS"]] = list(
+
+  "Distribution of cost_ha per crop (YEAR-2020)" =
+   merge(
+    COST_RESULTS[YEAR==2020 & cost=="all costs", c(as.list(quantile(value, na.rm = TRUE)), list(N=.N)), by = .(crop)],
+    data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+    by="crop"
+   )
+
+)
 
 
 
@@ -246,7 +281,7 @@ EXCEL.list[["FADN_OUTVAL"]] = list(
 
   "Distribution of cost_ha to outval_ha per crop (YEAR-2020)" =
    merge(
-    FADN_OUTVAL[YEAR==2020, as.list(quantile(cost_ha / outval_ha, na.rm = TRUE)), by = .(crop)],
+    FADN_OUTVAL[YEAR==2020, c(as.list(quantile(cost_ha / outval_ha, na.rm = TRUE)), list(N=.N)), by = .(crop)],
     data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
     by="crop"
    )
