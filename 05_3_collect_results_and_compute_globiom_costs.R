@@ -271,15 +271,13 @@ tmp2 = dcast(
 
 FADN_OUTVAL = merge(
   tmp2,
-  COST_RESULTS[,.(cost=sum(value)),by=.(ID,YEAR,crop)],
+  COST_RESULTS[cost=="all costs",.(ID,YEAR,crop,cost_ha=value)],
   by=c("ID","YEAR","crop")
 )
 
-FADN_OUTVAL[,cost_ha:=cost/actlvl]
-
 EXCEL.list[["FADN_OUTVAL"]] = list(
 
-  "Distribution of cost_ha to outval_ha per crop (YEAR-2020)" =
+  "Distribution of ration of cost_ha to outval_ha per crop (YEAR-2020)" =
    merge(
     FADN_OUTVAL[YEAR==2020, c(as.list(quantile(cost_ha / outval_ha, na.rm = TRUE)), list(N=.N)), by = .(crop)],
     data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
@@ -298,39 +296,39 @@ EXCEL.list[["FADN_OUTVAL"]] = list(
 COST_ESTIMATES <- rbindlist(use.names = T, list(
 
   #per TF, nuts2
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0"),
     by = .(YEAR, cost, crop, nuts = NUTS0, TF14)
   ],
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS1"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS1"),
     by = .(YEAR, cost, crop, nuts = NUTS1, TF14)
   ],
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2"),
     by = .(YEAR, cost, crop, nuts = NUTS2, TF14)
   ],
 
   #over all TFs, per nuts0
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs"),
     by = .(YEAR, cost, crop, nuts = NUTS0)
   ],
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS1", TF14 = "all TFs"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS1", TF14 = "all TFs"),
     by = .(YEAR, cost, crop, nuts = NUTS1)
   ],
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs"),
     by = .(YEAR, cost, crop, nuts = NUTS2)
   ],
 
   #over all costs and all TFs, per nuts2
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs", cost="all costs"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs", cost="all costs"),
     by = .(YEAR, crop, nuts = NUTS2)
   ],
 
   #over all costs and all TFs, per nuts0
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs", cost="all costs"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs", cost="all costs"),
     by = .(YEAR, crop, nuts = NUTS0)
   ],
 
   #over all costs and all TFs,EU
-  COST_RESULTS[, .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "EU", TF14 = "all TFs", cost="all costs", nuts="EU"),
+  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "EU", TF14 = "all TFs", cost="all costs", nuts="EU"),
     by = .(YEAR, crop)
   ]
 

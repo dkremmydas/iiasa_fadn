@@ -29,18 +29,19 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  The script loops over all TF14-NUTS2 combinations for a NUTS0 and a YEAR
 
 * NUTS2, NUTS3
-$  SET RUN_NUTS0 "EL"
+$  SET RUN_NUTS0 "BG"
 
+*$  SET RUN_YEAR  "2020"
 $  SET RUN_YEAR  "2014-2020"
-*$  SET RUN_YEAR  "2014-2020"
 
 *   If you define RUN_NUTS2, define also RUN_TF14
-*$  SET RUN_NUTS2 "EL64"
+*$  SET RUN_NUTS2 "BG42"
 *$  SET RUN_TF14  "16"
 
 $  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
 
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.EL.2014-2020.gdx"
+*$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\test.BG42.2014-2020.gdx"
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.BG.2014-2020.gdx"
 
 
 $ENDIF.controlled
@@ -295,7 +296,7 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
         ', tf14=' tf14.tl;
 
 
-
+    rf(f)=NO;
     rf(f)$[year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)] = YES;
     beta0_cur(k,i)   = beta0(year,nuts2,tf14,k,i);
     sd0_cur(k,i) = sd0(year,nuts2,tf14,k,i);
