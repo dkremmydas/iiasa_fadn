@@ -31,6 +31,17 @@ This step focuses on detecting and flagging outliers in the FADN data. We use tw
 
 ### 05_cost_allocation_* — allocate costs to crop activities
 
+This step estimates the cost per hectare for each crop and production system (low-input, high-input, irrigated, subsistence) in the GLOBIOM model, using FADN farm-level accounts as the primary data source.
+
+Because FADN farms grow multiple crops and also raise livestock, costs reported at the farm level cannot be directly attributed to individual activities. The process therefore involves three stages: preparing the data, running an optimisation, and translating the results into GLOBIOM inputs.
+
+First, overhead costs (energy, water, contract work, labour) are split between the crop and livestock sectors based on observed ratios of sector revenues across similar farms in the same region. Crop-specific costs (seeds, fertilisers, pesticides) and livestock-specific costs (feed, veterinary) are assigned directly. Labour can be treated as paid labour only, as the full opportunity cost of family and paid labour combined, or excluded entirely — this is a key assumption controlled by a configuration option.
+
+Second, a Bayesian optimisation model (implemented in GAMS) estimates how each cost category is distributed across the crops grown on a farm. The model balances two objectives: staying close to the average cost shares observed for similar farms in the same region and farm type, and fitting the actual costs recorded for each individual farm. The result is a crop-level unit cost (cost per hectare) for each farm that is consistent with the farm's total observed expenditure.
+
+Third, the farm-level unit costs are aggregated to regional summaries and mapped from the FADN classification to GLOBIOM crops and regions. The distribution of unit costs across farms is used to represent the three GLOBIOM production systems: low-input (25th percentile), high-input (50th percentile), and irrigated (75th percentile). These quantile thresholds are configurable. Subsistence costs are imputed from low-input costs using a fixed ratio. Where FADN data are sparse or missing for a region, estimates fall back to broader geographies (NUTS1 → country → EU). Finally, 2020 cost estimates are projected back to 2000 and 2010 using GLOBIOM output value trends as a scaling index.
+
+
 
 ## Usage
 

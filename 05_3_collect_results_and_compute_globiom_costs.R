@@ -74,6 +74,20 @@ CONFIG <- list(
 
    TF14_to_keep = c("15", "16"),
 
+   #The quantile points that map the FADN distribution of cost/ha to the GLOBIOM CROPTECH
+   maps_globiomT_to_fadnQ = c(
+    "IR" = 0.75,
+    "HI" = 0.50,
+    "LI" = 0.25
+   ),
+
+   #The assumed ratios of cost/ha between GLOBIOM CROPTECHs. HI_IR means cost/h of HI to cost/ha of IR
+   croptech_ratios = list(
+      HI_IR = 0.75,
+      LI_HI = 0.75,
+      SS_LI = 0.25
+   ),
+
    max_ratio_across_eu = 5,
 
   # what is the pattern of the gdx files to read in the load_folder (regular expression)
@@ -296,39 +310,39 @@ EXCEL.list[["FADN_OUTVAL"]] = list(
 COST_ESTIMATES <- rbindlist(use.names = T, list(
 
   #per TF, nuts2
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0"),
+  COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS0"),
     by = .(YEAR, cost, crop, nuts = NUTS0, TF14)
   ],
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS1"),
+  COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS1"),
     by = .(YEAR, cost, crop, nuts = NUTS1, TF14)
   ],
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2"),
+  COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS2"),
     by = .(YEAR, cost, crop, nuts = NUTS2, TF14)
   ],
 
   #over all TFs, per nuts0
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs"),
+  COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs"),
     by = .(YEAR, cost, crop, nuts = NUTS0)
   ],
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS1", TF14 = "all TFs"),
+  COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS1", TF14 = "all TFs"),
     by = .(YEAR, cost, crop, nuts = NUTS1)
   ],
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs"),
+  COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs"),
     by = .(YEAR, cost, crop, nuts = NUTS2)
   ],
 
   #over all costs and all TFs, per nuts2
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs", cost="all costs"),
+  COST_RESULTS[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs", cost="all costs"),
     by = .(YEAR, crop, nuts = NUTS2)
   ],
 
   #over all costs and all TFs, per nuts0
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs", cost="all costs"),
+  COST_RESULTS[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs", cost="all costs"),
     by = .(YEAR, crop, nuts = NUTS0)
   ],
 
   #over all costs and all TFs,EU
-  COST_RESULTS[cost=="all costs", .( q25= quantile(value, 0.25), q50 = quantile(value, 0.5), q75 = quantile(value, 0.75), q90 = quantile(value, 0.90), N = .N, NUTS.res = "EU", TF14 = "all TFs", cost="all costs", nuts="EU"),
+  COST_RESULTS[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "EU", TF14 = "all TFs", cost="all costs", nuts="EU"),
     by = .(YEAR, crop)
   ]
 
@@ -433,35 +447,33 @@ tmp1 = merge(
   by = "nuts"
 )
 
-tmp1 = tmp1[,.(q25=weighted.mean(q25,N),
-        q50=weighted.mean(q50,N),
-        q75=weighted.mean(q75,N),
-        q90=weighted.mean(q90,N),
+tmp1 = tmp1[,.(LI=weighted.mean(LI,N),
+        HI=weighted.mean(HI,N),
+        IR=weighted.mean(IR,N),
         N=mean(N),
         crop=paste0(crop,collapse="+")
         ),
       by=.(nuts,YEAR,cost,TF14,NUTS.res,GLOBIOM_Species,GLOBIOM_GEO)]
 
-tmp1[GLOBIOM_Species=="BeaD" & GLOBIOM_GEO=="HU32"]
 
 #Merge with the GLOBIOM_OUTVAL for year 2020 and CROPTECH=HI that shows the available GLOBIOM cells - NUTS2 level
 tmp2 = rbindlist(use.names = T,list(
 
   merge(
     GLOBIOM_OUTVAL[YEAR==2020 & CROPTECH=="IR"],
-    tmp1[,.(GLOBIOM_Species, GLOBIOM_NUTS_ID=GLOBIOM_GEO,cost_ha=q90)],
+    tmp1[,.(GLOBIOM_Species, GLOBIOM_NUTS_ID=GLOBIOM_GEO,cost_ha=IR)],
     by=c("GLOBIOM_Species","GLOBIOM_NUTS_ID"), all.x=T
   ),
 
   merge(
     GLOBIOM_OUTVAL[YEAR==2020 & CROPTECH=="HI"],
-    tmp1[,.(GLOBIOM_Species, GLOBIOM_NUTS_ID=GLOBIOM_GEO,cost_ha=q75)],
+    tmp1[,.(GLOBIOM_Species, GLOBIOM_NUTS_ID=GLOBIOM_GEO,cost_ha=HI)],
     by=c("GLOBIOM_Species","GLOBIOM_NUTS_ID"), all.x=T
   ),
 
   merge(
     GLOBIOM_OUTVAL[YEAR==2020 & CROPTECH=="LI"],
-    tmp1[,.(GLOBIOM_Species, GLOBIOM_NUTS_ID=GLOBIOM_GEO,cost_ha=q50)],
+    tmp1[,.(GLOBIOM_Species, GLOBIOM_NUTS_ID=GLOBIOM_GEO,cost_ha=LI)],
     by=c("GLOBIOM_Species","GLOBIOM_NUTS_ID"), all.x=T
   )
 
@@ -481,7 +493,7 @@ tmp3 <- rbindlist(use.names = T, list(
       
       merge(
         merge(
-          COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = q90, CROPTECH = "IR")],
+          COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = IR, CROPTECH = "IR")],
           data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
           by = "nuts"
         ),
@@ -490,7 +502,7 @@ tmp3 <- rbindlist(use.names = T, list(
       ),
       merge(
         merge(
-          COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = q75, CROPTECH = "HI")],
+          COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = HI, CROPTECH = "HI")],
           data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
           by = "nuts"
         ),
@@ -499,7 +511,7 @@ tmp3 <- rbindlist(use.names = T, list(
       ),
       merge(
         merge(
-          COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = q50, CROPTECH = "LI")],
+          COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = LI, CROPTECH = "LI")],
           data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
           by = "nuts"
         ),
@@ -527,17 +539,17 @@ tmp4 = rbindlist(use.names = T,list(
     rbindlist(use.names = T, list(
       
       merge(
-        COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = q90, CROPTECH = "IR")],
+        COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = IR, CROPTECH = "IR")],
         data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
         by = "crop"
       ),
       merge(
-        COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = q75, CROPTECH = "HI")],
+        COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = HI, CROPTECH = "HI")],
         data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
         by = "crop"
       ),
       merge(
-        COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = q50, CROPTECH = "LI")],
+        COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = LI, CROPTECH = "LI")],
         data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
         by = "crop"
       )
@@ -561,19 +573,19 @@ tmp5 = rbindlist(use.names = T,list(
     rbindlist(use.names=T,list(
 
        merge(
-          COST_ESTIMATES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="LI",cost_ha=q50)],
+          COST_ESTIMATES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="LI",cost_ha=LI)],
           data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
           by="crop"
         ),
 
        merge(
-        COST_ESTIMATES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="HI",cost_ha=q75)],
+        COST_ESTIMATES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="HI",cost_ha=HI)],
         data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
         by="crop"
       ),
 
      merge(
-        COST_ESTIMATES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="IR",cost_ha=q90)],
+        COST_ESTIMATES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="IR",cost_ha=IR)],
         data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
         by="crop"
       )
@@ -645,12 +657,18 @@ EXCEL.list[["GLOBIOM_COSTS_2020"]] = list(
 
 #the index of the output value; year2020=100
 tmp1 = merge(
-  GLOBIOM_OUTVAL,
-  GLOBIOM_OUTVAL[YEAR==2020,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,Output_value.2020=Output_value)],
-  by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
+  GLOBIOM_OUTVAL[,.(outval.perha=sum(Output_value)/sum(Area)),by=.(GLOBIOM_Species,GLOBIOM_NUTS_ID,YEAR)],
+  GLOBIOM_OUTVAL[YEAR==2020,.(outval.perha.2020=sum(Output_value)/sum(Area)),by=.(GLOBIOM_Species ,GLOBIOM_NUTS_ID)],
+  by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species")
 )
 
-tmp1[,outval.index:=Output_value/Output_value.2020]
+tmp1[,outval.index:=outval.perha/outval.perha.2020]
+
+EXCEL.list[["GLOBIOM_COSTS"]] = list(
+ "Output value ratios distibution (yearX/year2020)" = tmp1[,as.list(quantile(outval.index)),by=GLOBIOM_Species]
+
+
+)
 
 #Now get the costs of 2020 and apply the indices
 tmp2 = rbindlist(use.names = T,list(
@@ -659,21 +677,21 @@ tmp2 = rbindlist(use.names = T,list(
   merge(
     GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_ha,source)],
     tmp1[YEAR==2000],
-    by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
+    by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species")
   )[, cost_ha:= cost_ha*outval.index][],
 
   #2010
   merge(
     GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_ha,source)],
     tmp1[YEAR==2010],
-    by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
+    by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species")
   )[, cost_ha:= cost_ha*outval.index][],
 
   #2020
   merge(
     GLOBIOM_COSTS_2020[,.(GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,cost_ha,source)],
     tmp1[YEAR==2020],
-    by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species","CROPTECH")
+    by=c("GLOBIOM_NUTS_ID","GLOBIOM_Species")
   )[, cost_ha:= cost_ha*outval.index][]
 
 
@@ -681,36 +699,20 @@ tmp2 = rbindlist(use.names = T,list(
 ))
 
 
-GLOBIOM_COSTS = tmp2[,.(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, Area, 
-Production, Yield, Price, Output_value, cost_ha, source)]
-
-
-## [CROPTECH_SHIFT_PARAM] ----
-#' ------------------------------------------------------------------------------
-#' For each NUTS0, find the average ration of each croptech in relation to the next one
-#' IR/HI, HI/LI, LI/SS
-#'
-tmp1 = copy(GLOBIOM_COSTS)[, NUTS0 := substr(GLOBIOM_NUTS_ID, 1, 2)]
-
-tmp2 = dcast(
-  tmp1,
-  YEAR + NUTS0 + GLOBIOM_Species ~ CROPTECH,
-  value.var = "cost_total.perha", fun.aggregate = mean
+GLOBIOM_COSTS = merge(
+  GLOBIOM_OUTVAL,
+  tmp2[,.(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,  cost_ha,     source,  YEAR)],
+  by=c("YEAR","GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH"),
+  all.x=T
 )
-
-tmp2[, ratio_LI_SS := ifelse(!is.na(SS) & SS > 0 & !is.na(LI), LI / SS, NA_real_)]
-tmp2[, ratio_HI_LI := ifelse(!is.na(LI) & LI > 0 & !is.na(HI), HI / LI, NA_real_)]
-tmp2[, ratio_IR_HI := ifelse(!is.na(HI) & HI > 0 & !is.na(IR), IR / HI, NA_real_)]
-
-CROPTECH_SHIFT_PARAM = tmp2[, .(
-  ratio_LI_SS = mean(ratio_LI_SS, na.rm = TRUE),
-  ratio_HI_LI = mean(ratio_HI_LI, na.rm = TRUE),
-  ratio_IR_HI = mean(ratio_IR_HI, na.rm = TRUE)
-), by = .(NUTS0, GLOBIOM_Species)]
 
 
 ## [GLOBIOM_COSTS_SHIFTED_1] ----
 #' ------------------------------------------------------------------------------
+#' the order for the production value per hectare should be IR>HI>LI>SS
+#' If this is not the case then, <TODO: what do we do?>
+#' 
+#' 
 #' the estimated costs per ha for each NUTS2, summed across all cost types for a given crop and production system, should not exceed the value of production per ha.
 #' Total cost/ha per crop (summed across cost types) should follow SS < LI < HI < IR.
 #' How we correct? 
@@ -718,70 +720,86 @@ CROPTECH_SHIFT_PARAM = tmp2[, .(
 
 tmp1 = copy(GLOBIOM_COSTS)[,outval.perha:=Output_value/Area][]
 tmp1[,CROPTECH:=factor(CROPTECH,c("SS","LI","HI","IR"))]
-tmp1[,cost_total.perha.shifted_1:=copy(cost_total.perha)]
-tmp1[,cost_total.perha.source:="original"]
+tmp1[,cost_perha.shifted_1:=copy(cost_ha)]
+tmp1[,cost_perha.source:="original"]
+
 
 #check that cost/ha is < than production value/ha and correct (make cost/ha 5% less than the prodval)
-tmp1[,valid.cost_prodval:=ifelse(cost_total.perha.shifted_1<outval.perha,T,F)]
-tmp1[valid.cost_prodval==F,cost_total.perha.shifted_1:=0.95*outval.perha]
-tmp1[valid.cost_prodval==F,cost_total.perha.source:="cost_prodval_corrected"]
+# tmp1[,valid.cost_prodval:=ifelse(cost_perha.shifted_1<outval.perha,T,F)]
+# tmp1[valid.cost_prodval==F,cost_perha.shifted_1:=0.95*outval.perha]
+# tmp1[valid.cost_prodval==F,cost_perha.source:="cost_prodval_corrected"]
 
-# Check that cost_total.perha follows SS < LI < HI < IR per YEAR x GLOBIOM_NUTS_ID x GLOBIOM_Species
+tmp1[,cost_ha_to_outval_ha:=cost_ha/outval.perha]
+
+# Check that output value/ha follows SS < LI < HI < IR per YEAR x GLOBIOM_NUTS_ID x GLOBIOM_Species
 tmp2 = dcast(
   tmp1,
   YEAR + GLOBIOM_NUTS_ID + GLOBIOM_Species ~ CROPTECH,
-  value.var = "cost_total.perha.shifted_1"
+  value.var = c("cost_perha.shifted_1","cost_ha_to_outval_ha","outval.perha","source")
 )
-tmp2[, valid.order := (is.na(SS) | is.na(LI) | SS <= LI) &
+
+setnames(tmp2,c("cost_perha.shifted_1_SS", "cost_perha.shifted_1_LI", "cost_perha.shifted_1_HI", "cost_perha.shifted_1_IR"),
+c("SS","LI","HI","IR"))
+
+
+
+tmp2[, valid.order.cost_ha := (is.na(SS) | is.na(LI) | SS <= LI) &
                (is.na(LI) | is.na(HI) | LI <= HI) &
                (is.na(HI) | is.na(IR) | HI <= IR)]
+
+tmp2[, valid.order.outval_ha := (is.na(outval.perha_SS) | is.na(outval.perha_LI) | outval.perha_SS <= outval.perha_LI) &
+               (is.na(outval.perha_LI) | is.na(outval.perha_HI) | outval.perha_LI <= outval.perha_HI) &
+               (is.na(outval.perha_HI) | is.na(outval.perha_IR) | outval.perha_HI <= outval.perha_IR)]
+
+EXCEL.list[["GLOBIOM_COSTS_SHIFTED_1"]] = list(
+
+  "Status of order of output value/ha for the different CROPTECH (TRUE=order is valid/FALSE=order not valid)" = dcast(tmp2,YEAR~valid.order.outval_ha,value.var="valid.order.outval_ha",length),
+
+  "Status of order of cost/ha for the different CROPTECH (TRUE=order is valid/FALSE=order not valid)" = dcast(tmp2,YEAR~valid.order.cost_ha,value.var="valid.order.cost_ha",length),
+
+  "Cases where output value/ha has the wrong order, i.e. not SS<LI<HI<IR" = tmp2[valid.order.outval_ha==F,.(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species,outval.perha_SS,outval.perha_LI,outval.perha_HI,outval.perha_IR)]
+
+)
+
 
 
 # Correct the order: cascade from highest intensity downward so each fix feeds into the next
+# 
 tmp3 = copy(tmp2)
-tmp3[, NUTS0 := substr(GLOBIOM_NUTS_ID, 1, 2)]
-tmp3 = merge(tmp3, CROPTECH_SHIFT_PARAM, by = c("NUTS0", "GLOBIOM_Species"), all.x = TRUE)
 
-# Ratio-based correction: ratio must be > 1, otherwise dividing makes the violation worse
-tmp3[!is.na(HI) & !is.na(IR) & !is.na(ratio_IR_HI) & ratio_IR_HI > 1 & HI > IR, HI := IR / ratio_IR_HI]
-tmp3[!is.na(LI) & !is.na(HI) & !is.na(ratio_HI_LI) & ratio_HI_LI > 1 & LI > HI, LI := HI / ratio_HI_LI]
-tmp3[!is.na(SS) & !is.na(LI) & !is.na(ratio_LI_SS) & ratio_LI_SS > 1 & SS > LI, SS := LI / ratio_LI_SS]
-
-# Fallback: clamp any violations that the ratio correction couldn't fix (missing/inverted ratio)
-tmp3[!is.na(HI) & !is.na(IR) & HI > IR, HI := IR * 0.95]
-tmp3[!is.na(LI) & !is.na(HI) & LI > HI, LI := HI * 0.95]
-tmp3[!is.na(SS) & !is.na(LI) & SS > LI, SS := LI * 0.95]
-
-tmp4 = melt(
-  tmp3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, SS, LI, HI, IR)],
-  id.vars = c("YEAR", "GLOBIOM_NUTS_ID", "GLOBIOM_Species"),
-  variable.name = "CROPTECH",
-  value.name = "cost_total.perha.shifted_2"
-)[!is.na(cost_total.perha.shifted_2)]
-
-tmp5 = merge(tmp1, tmp4, by = c("YEAR", "GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH"), all.x = TRUE)
-tmp5[!is.na(cost_total.perha.shifted_2) & cost_total.perha.shifted_2 != cost_total.perha.shifted_1, cost_total.perha.source := "order_corrected"]
-tmp5[!is.na(cost_total.perha.shifted_2), cost_total.perha.shifted_1 := cost_total.perha.shifted_2]
-tmp5[, cost_total.perha.shifted_2 := NULL]
+tmp3[,":="( ratio_HI_IR=CONFIG$croptech_ratios[["HI_IR"]],
+            ratio_LI_HI=CONFIG$croptech_ratios[["LI_HI"]], 
+            ratio_SS_LI=CONFIG$croptech_ratios[["SS_LI"]]
+            )]
 
 
-# Check that cost_total.perha follows SS < LI < HI < IR per YEAR x GLOBIOM_NUTS_ID x GLOBIOM_Species
-tmp6 = dcast(
-  tmp5,
-  YEAR + GLOBIOM_NUTS_ID + GLOBIOM_Species ~ CROPTECH,
-  value.var = "cost_total.perha.shifted_1"
+# Ratio-based correction: We start form IR > HI > LI > SS
+tmp3[is.na(IR) & !is.na(HI),":="(source_IR="from HI",IR=HI/ratio_HI_IR)]
+tmp3[is.na(HI) & !is.na(IR),":="(source_HI="from IR",HI=IR*ratio_HI_IR)]
+
+tmp3[is.na(LI),":="(source_LI="from HI", LI=HI*ratio_LI_HI)]
+
+tmp3[is.na(SS), ":="(source_SS="from LI", SS=LI*ratio_SS_LI)]
+
+
+
+
+#Convert to the GLOBIOM_OUTVAL format
+tmp4 = rbindlist(use.names = T,list(
+      tmp3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH="SS", cost_ha.shifted_1=SS, source=source_SS )],
+      tmp3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH="LI", cost_ha.shifted_1=LI, source=source_LI )],
+      tmp3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH="HI", cost_ha.shifted_1=HI, source=source_HI )],
+      tmp3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH="IR", cost_ha.shifted_1=IR, source=source_IR )]
+  ))
+
+
+
+GLOBIOM_COSTS_SHIFTED_1 = merge(
+  tmp1[,.(YEAR,GLOBIOM_NUTS_ID,GLOBIOM_Species,CROPTECH,NUTS0,Area,Production,Yield,NUTS2,REGION,Price,Output_value,outval.perha)], 
+  tmp4, 
+  by = c("YEAR", "GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH"), 
+  all.y = TRUE
 )
-tmp6[, valid.order := (is.na(SS) | is.na(LI) | SS <= LI) &
-               (is.na(LI) | is.na(HI) | LI <= HI) &
-               (is.na(HI) | is.na(IR) | HI <= IR)]
-               
-kable_print(
-  caption="Entries where the order is not repsected",
-  tmp6[valid.order==F],digits.cur = 2
-)
-
-
-GLOBIOM_COSTS_SHIFTED_1 = tmp5[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, Area, Production, Yield, Price, Output_value, outval.perha, cost_total.perha, cost_total.perha.shifted_1, cost_total.perha.source, valid.cost_prodval)]
 
 
 
@@ -794,7 +812,7 @@ tmp1 = copy(GLOBIOM_COSTS_SHIFTED_1)
 
 # Compute area-weighted total cost and total output value per NUTS2 x YEAR x Species
 tmp2 = tmp1[, .(
-  total_cost   = sum(cost_total.perha.shifted_1 * Area, na.rm = TRUE),
+  total_cost   = sum(cost_ha.shifted_1 * Area, na.rm = TRUE),
   total_outval = sum(Output_value, na.rm = TRUE)
 ), by = .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species)]
 
