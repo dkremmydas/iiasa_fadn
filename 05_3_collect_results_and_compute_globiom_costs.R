@@ -828,24 +828,23 @@ tmp3 = merge(
   all.x = TRUE
 )
 
-tmp3[, cost_total.perha.shifted_2 := cost_total.perha.shifted_1 * scale_factor]
-tmp3[scale_factor < 1, cost_total.perha.source := "aggregate_cost_corrected"]
+tmp3[, cost_total.perha.shifted_2 := cost_ha.shifted_1 * scale_factor]
+tmp3[scale_factor < 1, source := paste0(source,"+aggr_cost_corr")]
 
-kable_print(
-  caption = "Entries where aggregate cost exceeds output value (before correction)",
-  tmp2[valid.cost_total == FALSE],
-  digits.cur = 2
+
+GLOBIOM_COSTS_SHIFTED_2 = copy(tmp3)[,-c("valid.cost_total","scale_factor")]
+
+EXCEL.list[["GLOBIOM_COSTS_SHIFTED_2"]] = list(
+
+  "Status of total cost vs total output value per NUTS2 x YEAR x Species (TRUE=total cost <= total output value/FALSE=total cost > total output value)" = dcast(tmp2,YEAR~valid.cost_total,value.var="valid.cost_total",length),
+
+  "Cases where total cost > total output value" = tmp2[valid.cost_total==F,.(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species,total_cost,total_outval,scale_factor)]
+
 )
 
-GLOBIOM_COSTS_SHIFTED_2 = tmp3[, .(
-  YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,
-  Area, Production, Yield, Price, Output_value, outval.perha,
-  cost_total.perha, cost_total.perha.shifted_1, cost_total.perha.shifted_2,
-  cost_total.perha.source, valid.cost_prodval, valid.cost_total
-)]
 
 
-## [GLOBIOM_COSTS_SHIFTED_e] ----
+## [GLOBIOM_COSTS_SHIFTED_3] ----
 #' ------------------------------------------------------------------------------
 #' Looking at the EU-wide range for a given crop/production system combination (e.g. wheat, low-input rainfed), 
 #' the minimum and maximum NUTS2 estimates should not exceed the EU median by more than a factor of CONFIG$max_ratio_across_eu.
@@ -859,33 +858,32 @@ tmp2 = tmp1[, .(
   eu_avg = median(cost_total.perha.shifted_2, na.rm = TRUE)
 ), by = .(YEAR, GLOBIOM_Species, CROPTECH)]
 
+
 tmp3 = merge(tmp1, tmp2, by = c("YEAR", "GLOBIOM_Species", "CROPTECH"), all.x = TRUE)
 
 tmp3[, cost_total.perha.shifted_3 := cost_total.perha.shifted_2]
 
-# Trim: cap values more than 3x above EU average; 
+# Trim: cap values more than CONFIG$max_ratio_across_eu above EU average; 
 tmp3[!is.na(eu_avg) & cost_total.perha.shifted_3 > CONFIG$max_ratio_across_eu * eu_avg,
      cost_total.perha.shifted_3 := CONFIG$max_ratio_across_eu * eu_avg]
 
 tmp3[, valid.eu_range := cost_total.perha.shifted_2 == cost_total.perha.shifted_3]
-tmp3[valid.eu_range == FALSE, cost_total.perha.source := "eu_range_corrected"]
+tmp3[valid.eu_range == FALSE, source := paste0(source,"+eu_range_corr")]
 
-kable_print(
-  caption = "Entries outside the EU-wide factor-of-3 range (before correction)",
-  tmp3[valid.eu_range == FALSE, .(
-    YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,
-    cost_total.perha.shifted_2, eu_avg,
-    ratio = cost_total.perha.shifted_2 / eu_avg
-  )],
-  digits.cur = 2
+
+
+GLOBIOM_COSTS_SHIFTED_3 = copy(tmp3)[,-c("eu_avg","valid.eu_range")]
+
+
+EXCEL.list[["GLOBIOM_COSTS_SHIFTED_3"]] = list(
+
+  "Status of EU range cap per YEAR (TRUE=within ratio/FALSE=capped)" = dcast(tmp3, YEAR ~ valid.eu_range, value.var = "valid.eu_range", length),
+
+  "Cases where cost/ha exceeded EU median x max_ratio_across_eu and was capped" = tmp3[valid.eu_range == FALSE, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, cost_total.perha.shifted_2, eu_avg, cost_total.perha.shifted_3)]
+
 )
 
-GLOBIOM_COSTS_SHIFTED_e = tmp3[, .(
-  YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,
-  Area, Production, Yield, Price, Output_value, outval.perha,
-  cost_total.perha, cost_total.perha.shifted_1, cost_total.perha.shifted_2, cost_total.perha.shifted_e,
-  cost_total.perha.source, valid.cost_prodval, valid.cost_total, valid.eu_range
-)]
+
 
 
 # Save data ----
@@ -894,4 +892,6 @@ GLOBIOM_COSTS_SHIFTED_e = tmp3[, .(
 saveRDS(COST_RESULTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS.RDS"))
 saveRDS(COST_ESTIMATES, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_ESTIMATES.RDS"))
 
-#save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
+saveRDS(GLOBIOM_COSTS_SHIFTED_3, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS.RDS"))
+
+save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
