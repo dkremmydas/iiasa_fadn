@@ -3,7 +3,7 @@
 #' The purpose of this file is to compare the cost allocation results with the validation data on the external folder
 #' 
 #' Details:
-#' - We will compare the cost estimation (mean.val) with the benchmark (benchmark.mean) for each NUTS0-year combination.
+#' - We will compare the GLOBIOM cost estimation with the benchmark (benchmark.mean) for each NUTS0-year combination.
 #' - We will calculate the following metrics for each cost category and each crop, comparing the cost estimation with the benchmark:
 #' 1. Mean Error (ME): The average of the differences between the estimated costs and the benchmark costs.
 #' 2. Mean Absolute Error (MAE): The average of the absolute differences between the estimated costs and the benchmark costs.
@@ -13,8 +13,8 @@
 #' 6. Correlation: The correlation coefficient between the estimated costs and the benchmark costs, to measure the strength of the linear relationship.
 #' 7. R-squared: The proportion of variance in the benchmark costs that is explained by the estimated costs, to measure the goodness of fit.
 #' 
-#' We also compare the ranges of the cost estimations (q25-q75) with the ranges of the benchmark (q25-q75) 
-#' and we count the number of farms that have a cost different from twice the benchmark (estimate > 2*benchmark or estimate < 0.5*benchmark).
+#' We also compare the ranges of the GLOBIOM cost estimations (q25-q75) with the ranges of the benchmark (q25-q75) 
+#' and we count the number of NUTS2 that have a cost different from twice the benchmark (estimate > 2*benchmark or estimate < 0.5*benchmark).
 #'
 #'
 #' Author: Dimitrios Kremmydas
@@ -86,28 +86,22 @@ CONFIG <- list(
   # Validation data path
   validation_path = "%external_data_dir%\\validation_data_v2.xlsx",
 
-  cost_results_farms_rds = "COST_RESULTS_FARMS.RDS",
+  cost_results_rds = "GLOBIOM_COSTS.RDS",
 
-  cost_estimate_rds = "COST_ESTIMATES.RDS",
 
   # Where to save a report file of this step
   report_file = "_validation_report.xlsx",
 
   #' The years we did allocation estimations. It should be the same as in the file 05_1_cost_allocation_prepare_data.R.
   years = list(
-    "2020" = c(2020),
-    "2019" = c(2019),
-    "2018" = c(2018)
-    #"2014-2020" = c(2014:2020)
+    "2020" = c(2020)
   ),
 
   #' Map of the years of the estimations to the years in the validation data.
   #' Name of the list is the year in ifmcap estimation data (year column) and the value is the year(s) in the validation data (year column).
   years_map = list(
     #"2014-2020" = c("2015-2019", "2016", "2014", "2015", "2016", "2017", "2018", "2019"),
-    "2020" = c("2019/20"),
-    "2019" = c("2019", "2018/19"),
-    "2018" = c("2018",  "2017/18")
+    "2020" = c("2019/20")
   ),
 
   #' Map of the costs in the estimations to the costs in the validation data.
@@ -132,18 +126,21 @@ CONFIG <- list(
   #' Map of the activities in the estimations to the activities in the validation data.
   #' Name of the list is the activity in IFMCAP and and the value is the activity in the validation data (activity column).
   activity_map = list(
-    "CBRL" = c("Barley", "Winter barley", "Spring barley"),
-    "CWHTD" = c("Durum wheat"),
-    "CWHTC" = c("Wheat", "Winter wheat", "Spring wheat", "Common wheat and spelt"),
-    "CRYE" = c("Rye"),
-    "CPOT" = c("Potatoes"),
-    "COAT" = c("Oats"),
-    "CSUGBT" = c("Sugarbeets"),
-    "CCOTN" = c("Cotton"),
-    "CRAPE" = c("Rapeseed"),
-    "CSOYA" = c("Soya")
+    "Barl" = c("Barley", "Winter barley", "Spring barley"),
+    "Whea" = c("Durum wheat","Wheat", "Winter wheat", "Spring wheat", "Common wheat and spelt"),
+    "Pota" = c("Potatoes"),
+    "BeaD" = c("Peas"),
+    "ChkP" = c("Peas"),
+    "Cott" = c("Cotton"),
+    "Rape" = c("Rapeseed","Rape and turnip rape"),
+    "Soya" = c("Soya"),
+    "Rice" = c("Rice"),
+    "Corn" = c("Grain maize","Corn"),
+    "Srgh" = c("Other cereals"),
+    "Sunf" = c("Sunflower")
+
   ),
-  ifmcap_cost_text = list(
+  cost_text = list(
     "ISED_V" = "Seed and planting stock",
     "IPROT_V" = "Pesticides",
     "LABOR_VALUE" = "Labor",
@@ -153,8 +150,7 @@ CONFIG <- list(
     "IHFULS_V" = "Fuel and lubricants",
     "IWATR_V" = "Water",
     "LABOR_VALUE" = "Labor"
-  ),
-  TF14_to_keep = c("15", "16")
+  )
 )
 
 
@@ -289,68 +285,15 @@ calculate_benchmark_metrics <- function(data, estimation_col, benchmark_col) {
 # Load data ----
 #' ------------------------------------------------------------------------------
 
-## [TABLE_AB] ----
-#' ------------------------------------------------------------------------------
-tmp1 <- readRDS(file.path(CONFIG$database_dir, "04_impute", "TABLE_AB.RDS"))[order(YEAR, decreasing = T)]
 
-TABLE_AB <- list()
-
-for (y in names(CONFIG$years)) {
-  TABLE_AB <- rbindlist(use.names = T, list(
-    TABLE_AB,
-    tmp1[YEAR %in% CONFIG$years[[y]]][, .(
-      YEAR = y, NUTS0 = head(NUTS0, 1), NUTS2 = head(NUTS2, 1), NUTS1 = head(NUTS1, 1),
-      TF14 = head(TF14, 1), TF8 = head(TF8, 1), SIZ6 = head(SIZ6, 1), SIZC = head(SIZC, 1),
-      ORGANIC = head(ORGANIC, 1), SYS02 = head(SYS02, 1)
-    ), by = ID]
-  ))
-}
-
-TABLE_AB <- merge(
-  TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "ESC"))[, .(SIZC = ESC, ESC6.text = factor(ESC6.text))],
-  all.x = T, by = "SIZC"
-)
-
-TABLE_AB <- merge(
-  TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "TF14"))[, .(TF14, TF3.text = factor(TF3.text))],
-  all.x = T, by = "TF14"
-)
-
-
-## [COST_RESULTS] ----
+## [GLOBIOM_COSTS] ----
 #' ------------------------------------------------------------------------------
 #' The cost allocation results are in the results*.gdx files in the load_folder.
 #' We will read the variable "report_farm" and keep only the rows with variable "unit_cost_corr"/
 
-COST_RESULTS = merge(
-  readRDS(file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$cost_results_farms_rds))[variable=="cost_ha"][,YEAR:=as.factor(YEAR)],
-  TABLE_AB[,.(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14)],
-  by=c("ID", "YEAR")
-)[TF14 %in% CONFIG$TF14_to_keep]
+GLOBIOM_COSTS = readRDS(file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$cost_results_rds))
 
 
-
-
-## [COST_ESTIMATES] ----
-#' ------------------------------------------------------------------------------
-#' Average values for NUTS0,NUTS1,NUTS2
-
-
-COST_ESTIMATES = readRDS(file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$cost_estimate_rds))[TF14 %in% CONFIG$TF14_to_keep]
-
-COST_ESTIMATES <- merge(
-  COST_ESTIMATES,
-  ifmcapRtools::list_flat_to_DT(CONFIG$ifmcap_cost_text, c("cost.text", "cost")),
-  by = "cost"
-)
-
-COST_ESTIMATES <- merge(
-  COST_ESTIMATES,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "CROPS"))[, .(crop = d.fadn, crop.text = Crop)][!is.na(crop)],
-  by = "crop"
-)
 
 
 ## [VALIDATION_DATA] ----
@@ -408,94 +351,83 @@ EXCEL.list[["VALIDATION_DATA"]] <- list(
 VALIDATION_DATA[,year_ifmcap := as.numeric(as.character(year_ifmcap)) ]
 
 METRICS <- data.table(
-  TF14 = character(),
-  NUTS.res = character(),
+  NUTS.res = "NUTS0",
   cost = character(),
   metric=character(),
   value = numeric()
 )
 
-tf14.sel = CONFIG$TF14_to_keep
-NUTS.res.sel = "NUTS0"
+
 YEAR.sel = names(CONFIG$years_map)
 
 for(cost_i in unique(VALIDATION_DATA$cost_ifmcap)) {
 
     tmp <- merge(
-      COST_ESTIMATES[TF14%in%tf14.sel & cost == cost_i &  NUTS.res == NUTS.res.sel & YEAR %in% YEAR.sel],
+      GLOBIOM_COSTS[cost == cost_i & YEAR %in% YEAR.sel & CROPTECH=="IR"],
       VALIDATION_DATA[cost_ifmcap == cost_i  & region_type == "NUTS0" & year_ifmcap %in% YEAR.sel ,
       .(benchmark.mean=mean(value),benchmark_lines=paste0(LINE,collapse = ",")), 
       by = .(year_ifmcap, cost_ifmcap, activity_ifmcap, NUTS0)
       ],
-      by.x = c("YEAR", "cost", "crop", "nuts"),
+      by.x = c("YEAR", "cost", "GLOBIOM_Species", "NUTS0"),
       by.y = c("year_ifmcap", "cost_ifmcap", "activity_ifmcap", "NUTS0")
     )
 
     metrics_i <- calculate_benchmark_metrics(tmp,
-      estimation_col = "mean.val",
+      estimation_col = "cost_ha",
       benchmark_col = "benchmark.mean"
     )
 
     METRICS = rbindlist(use.names = T, list(
       METRICS,
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "n",
         value = metrics_i$n
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "mean_error",
         value = metrics_i$mean_error
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "mean_absolute_error",
         value = metrics_i$mean_absolute_error
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "root_mean_squared_error",
         value = metrics_i$root_mean_squared_error
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "mean_absolute_percentage_error",
         value = metrics_i$mean_absolute_percentage_error
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "normalized_rmse_mean",
         value = metrics_i$normalized_rmse_mean
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "normalized_rmse_range",
         value = metrics_i$normalized_rmse_range
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "correlation",
         value = metrics_i$correlation
       ),
       data.table(
-        TF14 = paste0(tf14.sel, collapse = ", "),
         NUTS.res = NUTS.res.sel,
         cost = cost_i,
         metric = "r_squared",
@@ -510,7 +442,7 @@ METRICS[,metric := factor(metric, levels = c("n", "mean_error", "mean_absolute_e
 "mean_absolute_percentage_error", "normalized_rmse_mean", "normalized_rmse_range", "correlation", "r_squared"))]
 
 EXCEL.list[["VALIDATION metrics"]] <- list(
-  "Metrics comparing cost estimation with benchmark" = dcast(METRICS, TF14 + NUTS.res + cost  ~ metric, value.var = "value"),
+  "Metrics comparing cost estimation with benchmark" = dcast(METRICS, cost  ~ metric, value.var = "value"),
   "Raw data" = copy(METRICS)
 )
 
@@ -518,68 +450,44 @@ EXCEL.list[["VALIDATION metrics"]] <- list(
 ## NUTS0 level ----
 #' ------------------------------------------------------------------------------
 
+tmp1= copy(GLOBIOM_COSTS)
+tmp1[,CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
+
 # aggregated differences
-tmp1 <- merge(
-  COST_ESTIMATES[NUTS.res == "NUTS0"],
-  VALIDATION_DATA[, .(
+tmp2 <- merge(
+   dcast(
+    tmp1[YEAR==2020 & !CROPTECH=="SS",.(
+      mean = mean(cost_ha),
+      range = paste0(sprintf("%.2f", quantile(cost_ha, 0.25, na.rm = TRUE)), "-", sprintf("%.2f", quantile(cost_ha, 0.75, na.rm = TRUE))),
+      N = .N
+    ),
+    by = .( cost, GLOBIOM_Species, NUTS0, CROPTECH)
+  ],
+  GLOBIOM_Species+NUTS0+cost~CROPTECH, value.var = c("mean", "range", "N")
+   ),
+
+  VALIDATION_DATA[year_ifmcap==2020, .(
     benchmark.mean = mean(value), benchmark.N = .N,
     benchmark.q25 = quantile(value, 0.25), benchmark.q50 = quantile(value, 0.5),
     benchmark.q75 = quantile(value, 0.75)
   ),
   by = .(year_ifmcap, cost_ifmcap, activity_ifmcap, NUTS0)
   ],
-  by.x = c("YEAR", "cost", "crop", "nuts"),
-  by.y = c("year_ifmcap", "cost_ifmcap", "activity_ifmcap", "NUTS0")
+  by.x = c( "cost", "GLOBIOM_Species", "NUTS0"),
+  by.y = c("cost_ifmcap", "activity_ifmcap", "NUTS0")
 )
 
 
 
-# farm level differences
-tmp2 <- rbindlist(use.names = T, list(
-  # count farms
-  merge(
-    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = as.numeric(as.character(YEAR)), cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
-    VALIDATION_DATA[, .(benchmark.mean = mean(value)), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
-    by = c("NUTS0", "year_ifmcap", "cost_ifmcap", "activity_ifmcap")
-  )[, .(variable = "all farms", value = .N), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
-
-  # count farms with cost > 2*benchmark
-  merge(
-    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = as.numeric(as.character(YEAR)), cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
-    VALIDATION_DATA[, .(benchmark.mean = mean(value)), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
-    by = c("NUTS0", "year_ifmcap", "cost_ifmcap", "activity_ifmcap")
-  )[cost_est >= 2 * benchmark.mean][, .(variable = "farms exceeding 2xbenchmark", value = .N), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
-
-  # count farms with cost < 0.5*benchmark
-  merge(
-    COST_RESULTS[, .(ID, NUTS0, year_ifmcap = as.numeric(as.character(YEAR)), cost_ifmcap = cost, activity_ifmcap = crop, cost_est = value)],
-    VALIDATION_DATA[, .(benchmark.mean = mean(value)), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)],
-    by = c("NUTS0", "year_ifmcap", "cost_ifmcap", "activity_ifmcap")
-  )[cost_est < 0.5 * benchmark.mean][, .(variable = "farms below 0.5xbenchmark", value = .N), by = .(NUTS0, year_ifmcap, cost_ifmcap, activity_ifmcap)]
-))
-
-
-# ggplot to show with bars the q25-q75 of the cost estimations versus the q25-175 of the benchmark, with a point in the middle for the mean of the cost estimation and a point for the mean of the benchmark. One plot per cost, all crops in the same plot, one color per country (NUTS0) and one shape per year.
-
-
 EXCEL.list[["VALIDATION results NUTS0"]] <- list(
-  "Summary of differences (estimate - benchmark)" = tmp1[benchmark.N > 0,
+  "Summary of differences (estimate - benchmark) for YEAR==2020" = tmp2[benchmark.N > 0,
     .(
-      cost_est.mean = mean.val, benchmark_mean = benchmark.mean,
-      cost_est.q = paste0(sprintf("%.2f", q25), "-", sprintf("%.2f", q75)),
-      benchmark.q = paste0(sprintf("%.2f", benchmark.q25), "-", sprintf("%.2f", benchmark.q75)),
-      N_cost_est = N, N_benchmark = benchmark.N
+      benchmark.N,estimation.N=N_IR,
+      benchmark.range=paste0(sprintf("%.2f", benchmark.q25), "-", sprintf("%.2f", benchmark.q75)),
+      range_LI,range_HI,range_IR
     ),
-    by = .(YEAR, cost, crop,TF14, nuts)
+    by = .( cost, GLOBIOM_Species, NUTS0)
   ],
-  "Number of farms that have a cost different from twice the benchmark (estimate > 2*benchmark or estimate < 0.5*benchmark)" =
-    dcast(
-      tmp2, NUTS0 + year_ifmcap + cost_ifmcap + activity_ifmcap ~ variable,
-      value.var = "value", fill = 0
-    )[, ":="(
-      share_exceeding_2xbenchmark = `farms exceeding 2xbenchmark` / `all farms`,
-      share_below_0.5xbenchmark = `farms below 0.5xbenchmark` / `all farms`
-    )],
   "Raw data" = copy(tmp1)
 )
 
