@@ -101,7 +101,8 @@ CONFIG <- list(
   #' Name of the list is the year in ifmcap estimation data (year column) and the value is the year(s) in the validation data (year column).
   years_map = list(
     #"2014-2020" = c("2015-2019", "2016", "2014", "2015", "2016", "2017", "2018", "2019"),
-    "2020" = c("2019/20")
+    #"2020" = c("2019/20")
+    "2020" = c("2015-2019", "2016", "2014", "2015", "2016", "2017", "2018", "2019","2019/20")
   ),
 
   #' Map of the costs in the estimations to the costs in the validation data.
@@ -447,7 +448,7 @@ EXCEL.list[["VALIDATION metrics"]] <- list(
 )
 
 
-## NUTS0 level ----
+## Mean and ranges in the NUTS0 level ----
 #' ------------------------------------------------------------------------------
 
 tmp1= copy(GLOBIOM_COSTS)
@@ -457,7 +458,7 @@ tmp1[,CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
 tmp2 <- merge(
    dcast(
     tmp1[YEAR==2020 & !CROPTECH=="SS",.(
-      mean = mean(cost_ha),
+      mean = mean(cost_ha,na.rm = TRUE),
       range = paste0(sprintf("%.2f", quantile(cost_ha, 0.25, na.rm = TRUE)), "-", sprintf("%.2f", quantile(cost_ha, 0.75, na.rm = TRUE))),
       N = .N
     ),
@@ -467,9 +468,9 @@ tmp2 <- merge(
    ),
 
   VALIDATION_DATA[year_ifmcap==2020, .(
-    benchmark.mean = mean(value), benchmark.N = .N,
-    benchmark.q25 = quantile(value, 0.25), benchmark.q50 = quantile(value, 0.5),
-    benchmark.q75 = quantile(value, 0.75)
+    benchmark.mean = mean(value,na.rm = TRUE), benchmark.N = .N,
+    benchmark.q25 = quantile(value, 0.25, na.rm = TRUE), benchmark.q50 = quantile(value, 0.5, na.rm = TRUE),
+    benchmark.q75 = quantile(value, 0.75, na.rm = TRUE)
   ),
   by = .(year_ifmcap, cost_ifmcap, activity_ifmcap, NUTS0)
   ],
@@ -483,6 +484,7 @@ EXCEL.list[["VALIDATION results NUTS0"]] <- list(
   "Summary of differences (estimate - benchmark) for YEAR==2020" = tmp2[benchmark.N > 0,
     .(
       benchmark.N,estimation.N=N_IR,
+      benchmark.mean,mean_LI,mean_HI,mean_IR,
       benchmark.range=paste0(sprintf("%.2f", benchmark.q25), "-", sprintf("%.2f", benchmark.q75)),
       range_LI,range_HI,range_IR
     ),
@@ -490,6 +492,14 @@ EXCEL.list[["VALIDATION results NUTS0"]] <- list(
   ],
   "Raw data" = copy(tmp1)
 )
+
+
+
+
+
+## NUTS0 level ----
+#' ------------------------------------------------------------------------------
+
 
 
 # Save data ----
