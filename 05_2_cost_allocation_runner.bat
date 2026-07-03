@@ -34,7 +34,7 @@ set NUTS0_LIST=AT BE BG CY CZ DE DK EE EL ES FI FR HR HU IE IT LT LU LV MT NL PL
 set YEARS_LIST=2014-2020 2020
 
 REM Set output file path
-set OUTPUT_FILE=%DATABASE_DIR%\05_cost_allocation\run_commands.txt
+set OUTPUT_FILE=%DATABASE_DIR%\05_cost_allocation\hpd\run_commands.txt
 echo. > "%OUTPUT_FILE%"
 REM Create/overwrite the output file
 
@@ -44,7 +44,7 @@ for %%i in (%NUTS0_LIST%) do (
     REM Loop over each year
     for %%j in (%YEARS_LIST%) do (
         REM Append the command line to the file
-        echo :::%gams_executable% %code_dir%/05_2_cost_allocation_hpd.gms --RUN_NUTS0="%%i" --RUN_YEAR="%%j" --CONTROLLED=1 --HPD_DATA_GDX="%DATABASE_DIR%\05_cost_allocation\hpd_input_data.gdx" --OUTPUT_GDX="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.gdx" curdir="%CODE_DIR%" procDirPath="%DATABASE_DIR%" o=Nul lo=2 lf="%DATABASE_DIR%\05_cost_allocation\results.%%i.%%j.log" >> "%OUTPUT_FILE%"
+        echo :::%gams_executable% %code_dir%/05_2_cost_allocation_hpd.gms --RUN_NUTS0="%%i" --RUN_YEAR="%%j" --CONTROLLED=1 --HPD_DATA_GDX="%DATABASE_DIR%\05_cost_allocation\hpd\hpd_input_data.gdx" --OUTPUT_GDX="%DATABASE_DIR%\05_cost_allocation\hpd\results.%%i.%%j.gdx" curdir="%CODE_DIR%" procDirPath="%DATABASE_DIR%" o=Nul lo=2 lf="%DATABASE_DIR%\05_cost_allocation\hpd\results.%%i.%%j.log" >> "%OUTPUT_FILE%"
     )
 
 )

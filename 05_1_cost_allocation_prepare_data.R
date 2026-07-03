@@ -239,7 +239,7 @@ print(CONFIG)
 ## Create directories ----
 #' ------------------------------------------------------------------------------
 
-dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder), recursive = TRUE)
+dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "hpd"), recursive = TRUE)
 
 
 # Load data ----
@@ -1081,9 +1081,74 @@ GDX.list[["actlvl"]] <- list(
   data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, A)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
+
+
+
+
 # Save data ----
 #' ------------------------------------------------------------------------------
+#' 
 
-save_to_gdx(GDX.list, file.path(CONFIG$database_dir, CONFIG$save_folder, CONFIG$hpd_input_data_gdx))
+## Save HPD data ----
+#' ------------------------------------------------------------------------------
 
-save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_report.xlsx"))
+
+save_to_gdx(GDX.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "hpd", CONFIG$hpd_input_data_gdx))
+
+save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "hpd", "_report.xlsx"))
+
+
+
+
+## Save FADN tables ----
+#' ------------------------------------------------------------------------------
+
+
+#table A+B
+message("Saving table A+B ... ")
+saveRDS(TABLE_AB,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_AB.RDS"))
+
+
+#table C
+message("Copying table C ... ")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_C.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_C.RDS"),
+  overwrite = TRUE
+)
+
+
+#table D
+message("Copying table D ... ")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_D.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_D.RDS"),
+  overwrite = TRUE
+)
+
+
+
+#table SE
+message("Saving table SE ... ")
+saveRDS(TABLE_SE,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_SE.RDS"))
+
+
+#table H
+message("Saving table H ... ")
+saveRDS(TABLE_H,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_H.RDS"))
+
+
+
+message("Saving new table I ... ")
+saveRDS(TABLE_I,file=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_I.RDS"))
+
+
+#table M
+message("Copying table M ... ")
+file.copy(
+  from=file.path(CONFIG$database_dir,CONFIG$load_folder,"TABLE_M.RDS"),
+  to=file.path(CONFIG$database_dir,CONFIG$save_folder,"TABLE_M.RDS"),
+  overwrite = TRUE
+) 
+
+

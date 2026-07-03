@@ -64,7 +64,7 @@ CONFIG <- list(
   database_dir = "E:/iiasa_fadn/database",
 
   # what is the directory to load the data
-  load_folder = "04_impute",
+  load_folder = "05_cost_allocation",
 
   # The years we are going to make input allocation estimations. They have to be the same as in 05_1_cost_allocation_prepare_data.R
   years = list(
@@ -172,32 +172,8 @@ print(CONFIG)
 ## [TABLE_AB] ----
 #' ------------------------------------------------------------------------------
 
-tmp1 <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB.RDS"))[order(YEAR, decreasing = T)]
+TABLE_AB <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB.RDS"))[order(YEAR, decreasing = T)]
 
-TABLE_AB <- list()
-
-for (y in names(CONFIG$years)) {
-  TABLE_AB <- rbindlist(use.names = T, list(
-    TABLE_AB,
-    tmp1[YEAR %in% CONFIG$years[[y]]][, .(
-      YEAR = y, NUTS0 = head(NUTS0, 1), NUTS2 = head(NUTS2, 1), NUTS1 = head(NUTS1, 1),
-      TF14 = head(TF14, 1), TF8 = head(TF8, 1), SIZ6 = head(SIZ6, 1), SIZC = head(SIZC, 1),
-      ORGANIC = head(ORGANIC, 1), SYS02 = head(SYS02, 1)
-    ), by = ID]
-  ))
-}
-
-TABLE_AB <- merge(
-  TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "ESC"))[, .(SIZC = ESC, ESC6.text = factor(ESC6.text))],
-  all.x = T, by = "SIZC"
-)
-
-TABLE_AB <- merge(
-  TABLE_AB,
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "dictionary.xlsx"), sheet = "TF14"))[, .(TF14, TF3.text = factor(TF3.text))],
-  all.x = T, by = "TF14"
-)
 
 
 ## [COST_RESULTS] ----
@@ -210,7 +186,7 @@ TABLE_AB <- merge(
 #get the frms that were solved ok
 tmp1 = read_from_many_gdxs(
   symbol = "report_farm",
-  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$save_folder, CONFIG$gdxfile_patt),
+  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$load_folder, "hpd", CONFIG$gdxfile_patt),
   custom_colnames = c("ID", "variable", "YEAR", "cost", "okSolve"),
   filters = list(variable = c("diagnostics"))
 )$DATA[,.(ID,YEAR)]
@@ -219,7 +195,7 @@ tmp1 = read_from_many_gdxs(
 #Load the corrected unit costs
 tmp2 <- read_from_many_gdxs(
   symbol = "report_farm",
-  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$save_folder, CONFIG$gdxfile_patt),
+  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$load_folder, "hpd", CONFIG$gdxfile_patt),
   custom_colnames = c("ID", "variable", "YEAR", "cost", "crop"),
   filters = list(variable = c("unit_cost_corr"))
 )$DATA
@@ -272,7 +248,7 @@ EXCEL.list[["COST_RESULTS"]] = list(
 
 tmp1 <- read_from_many_gdxs(
   symbol = "report_farm",
-  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$save_folder, CONFIG$gdxfile_patt),
+  gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$load_folder, "hpd", CONFIG$gdxfile_patt),
   custom_colnames = c("ID", "variable", "YEAR", "cost", "crop"),
   filters = list(variable = c("actlvl","outval","outval_ha"))
 )$DATA
@@ -885,13 +861,147 @@ EXCEL.list[["GLOBIOM_COSTS_SHIFTED_3"]] = list(
 
 
 
+## [GLOBIOM_COSTS_FINAL] ----
+#' ------------------------------------------------------------------------------
+#' Until now, we have estimated the total cost per ha.
+#' Now we are going to adjust the individual cost categories (e.g. seeds, fertilizers, etc.) so that their sum equals the total cost per ha.
+#' For this, we are going to take the quantiles of the individual cost categories and assing it to the CROPTECH (e.g. q05=SS, q25=LI, q50=HI, q75=IR).
+#' For SS, we wil use the CONFIG$croptech_ratios[["SS_LI"]] to infer the SS cost of each individual category.
+#' Finally, we will scale the individual cost categories so that their sum equals the total cost per ha.
+
+#Individual cost-category quantiles at NUTS2/2020 (mirrors the geo/crop mapping of GLOBIOM_COSTS_2020, but kept per "cost" category)
+tmp1 = merge(
+  COST_ESTIMATES[YEAR == "2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost != "all costs"],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+  by = "crop"
+)
+tmp1 = merge(
+  tmp1,
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
+  by = "nuts"
+)[, .(LI = weighted.mean(LI, N), HI = weighted.mean(HI, N), IR = weighted.mean(IR, N)),
+  by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, cost)]
+tmp1[, source := "NUTS2/2020"]
+
+#Fallback 1: individual cost-category quantiles at NUTS0/2014-2020, for cells with no NUTS2/2020 data
+tmp2 = merge(
+  COST_ESTIMATES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost != "all costs"],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+  by = "crop"
+)[, .(LI = weighted.mean(LI, N), HI = weighted.mean(HI, N), IR = weighted.mean(IR, N)),
+  by = .(NUTS0 = nuts, GLOBIOM_Species, cost)]
+tmp2[, source := "NUTS0/2014-2020"]
+
+#Fallback 2: EU-wide 2020 individual cost-category quantiles. COST_ESTIMATES only has EU rows for "all costs",
+#so we compute them here directly from COST_RESULTS, the same way COST_ESTIMATES does for "all costs" at EU level.
+tmp3 = merge(
+  COST_RESULTS[cost != "all costs" & YEAR == "2020", .(
+    LI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]],na.rm=TRUE),
+    HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]],na.rm=TRUE),
+    IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]],na.rm=TRUE),
+    N = .N
+  ), by = .(crop, cost)],
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+  by = "crop"
+)[, .(LI = weighted.mean(LI, N), HI = weighted.mean(HI, N), IR = weighted.mean(IR, N)),
+  by = .(GLOBIOM_Species, cost)]
+tmp3[, source := "EU/2020"]
+
+#Grid of all GLOBIOM_NUTS_ID x GLOBIOM_Species cells (from the final total costs) crossed with every individual cost category
+cost_categories = unique(COST_RESULTS[!cost == "all costs"]$cost)
+
+tmp4 = unique(GLOBIOM_COSTS_SHIFTED_3[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, NUTS0)]
+)[, .(cost = cost_categories), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, NUTS0)]
+
+#Cascade: NUTS2/2020 -> NUTS0/2014-2020 -> EU/2020
+tmp5 = merge(tmp4, tmp1, by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "cost"), all.x = TRUE)
+
+tmp6 = merge(
+  tmp5[is.na(LI), -c("LI", "HI", "IR", "source")],
+  tmp2,
+  by = c("NUTS0", "GLOBIOM_Species", "cost"), all.x = TRUE
+)
+
+tmp7 = rbindlist(use.names = T, list(tmp5[!is.na(LI)], tmp6))
+
+tmp8 = merge(
+  tmp7[is.na(LI), -c("LI", "HI", "IR", "source")],
+  tmp3,
+  by = c("GLOBIOM_Species", "cost"), all.x = TRUE
+)
+
+tmp9 = rbindlist(use.names = T, list(tmp7[!is.na(LI)], tmp8))
+
+#Derive SS from LI using the SS_LI ratio (SS is never directly observed as a quantile)
+tmp9[, ":="(SS = LI * CONFIG$croptech_ratios[["SS_LI"]], source_SS = paste0(source, "+from_LI(SS_LI ratio)"))]
+
+#Reshape to one row per CROPTECH
+tmp10 = rbindlist(use.names = T, list(
+  tmp9[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, cost, CROPTECH = "SS", cost_ha.raw = SS, source = source_SS)],
+  tmp9[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, cost, CROPTECH = "LI", cost_ha.raw = LI, source)],
+  tmp9[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, cost, CROPTECH = "HI", cost_ha.raw = HI, source)],
+  tmp9[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, cost, CROPTECH = "IR", cost_ha.raw = IR, source)]
+))
+
+#Share of each cost category within its GLOBIOM_NUTS_ID x GLOBIOM_Species x CROPTECH cell
+tmp10[, share := cost_ha.raw / sum(cost_ha.raw, na.rm = TRUE), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH)]
+
+#Scale the shares onto the final total cost/ha (all years), so that the categories sum to the total by construction
+tmp11 = merge(
+  GLOBIOM_COSTS_SHIFTED_3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, NUTS0, Area, Production, Yield, NUTS2, REGION, Price, Output_value, outval.perha, source, cost_total.perha = cost_total.perha.shifted_3)],
+  tmp10[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, cost, share, source_share = source)],
+  by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH"),
+  allow.cartesian = TRUE
+)
+tmp11[, cost_ha := cost_total.perha * share]
+
+GLOBIOM_COSTS_FINAL = rbindlist(use.names = T, list(
+
+  tmp11[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, cost, cost_ha)],
+
+  GLOBIOM_COSTS_SHIFTED_3[, .(YEAR, GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH,  cost = "all costs", cost_ha = cost_total.perha.shifted_3)]
+
+))
+
+
+EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
+
+  "Source of category quantiles (before scaling to the total)" = tmp10[, .N, by = .(source, CROPTECH)],
+
+  "Check: sum of category cost_ha vs total cost_ha (YEAR-2020)" =
+    merge(
+      GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost != "all costs", .(sum_categories = sum(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH)],
+      GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost == "all costs", .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, total = cost_ha)],
+      by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH")
+    )[, diff := sum_categories - total][],
+
+  "Distribution of category shares (by cost and CROPTECH)" = tmp10[, as.list(quantile(share, na.rm = TRUE)), by = .(cost, CROPTECH)],
+
+  "Cases with no quantile at all for a cost category (share==NA)" = dcast(tmp10[is.na(share)], GLOBIOM_Species + CROPTECH ~ cost, value.var = "share", length)
+
+)
+
+
+## [GLOBIOM_COSTS_PHYSICAL_QUANTITIES] ----
+#' ------------------------------------------------------------------------------
+#' Convert the costs to physical quantities (kg/ha) 
+
+# TODO
+
+
 
 # Save data ----
 #' ------------------------------------------------------------------------------
 
+
+
+## Saving estimates and results ----
+#' ------------------------------------------------------------------------------
+
+
 saveRDS(COST_RESULTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS.RDS"))
 saveRDS(COST_ESTIMATES, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_ESTIMATES.RDS"))
 
-saveRDS(GLOBIOM_COSTS_SHIFTED_3, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS.RDS"))
+saveRDS(GLOBIOM_COSTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS_FINAL.RDS"))
 
 save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
