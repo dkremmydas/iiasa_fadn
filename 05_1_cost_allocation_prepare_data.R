@@ -240,6 +240,7 @@ print(CONFIG)
 #' ------------------------------------------------------------------------------
 
 dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "hpd"), recursive = TRUE)
+dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "validation_maps"), recursive = TRUE)
 
 
 # Load data ----
