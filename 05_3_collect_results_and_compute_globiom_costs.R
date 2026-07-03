@@ -963,6 +963,8 @@ GLOBIOM_COSTS_FINAL = rbindlist(use.names = T, list(
 
 ))
 
+GLOBIOM_COSTS_FINAL[,NUTS0:=substr(GLOBIOM_NUTS_ID,1,2)]
+
 
 EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
 
@@ -1002,6 +1004,6 @@ EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
 saveRDS(COST_RESULTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_RESULTS.RDS"))
 saveRDS(COST_ESTIMATES, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST_ESTIMATES.RDS"))
 
-saveRDS(GLOBIOM_COSTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS_FINAL.RDS"))
+saveRDS(GLOBIOM_COSTS_FINAL, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS.RDS"))
 
 save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
