@@ -824,7 +824,7 @@ EXCEL.list[["GLOBIOM_COSTS_SHIFTED_2"]] = list(
 #' ------------------------------------------------------------------------------
 #' Looking at the EU-wide range for a given crop/production system combination (e.g. wheat, low-input rainfed), 
 #' the minimum and maximum NUTS2 estimates should not exceed the EU median by more than a factor of CONFIG$max_ratio_across_eu.
-#' In order to correct, trim the higher value to have the factor of 3
+#' In order to correct, trim the higher value to have the factor of X
 #' In case there is a single correction for NUTS2xCROP, shift the distribution of all CROPTECH
 
 tmp1 = copy(GLOBIOM_COSTS_SHIFTED_2)
@@ -910,8 +910,9 @@ tmp3[, source := "EU/2020"]
 #Grid of all GLOBIOM_NUTS_ID x GLOBIOM_Species cells (from the final total costs) crossed with every individual cost category
 cost_categories = unique(COST_RESULTS[!cost == "all costs"]$cost)
 
-tmp4 = unique(GLOBIOM_COSTS_SHIFTED_3[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species, NUTS0)]
-)[, .(cost = cost_categories), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, NUTS0)]
+tmp4 = unique(GLOBIOM_COSTS_SHIFTED_3[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species)]
+)[, .(cost = cost_categories), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species)]
+tmp4[,NUTS0:=substr(GLOBIOM_NUTS_ID,1,2)]
 
 #Cascade: NUTS2/2020 -> NUTS0/2014-2020 -> EU/2020
 tmp5 = merge(tmp4, tmp1, by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "cost"), all.x = TRUE)
@@ -982,6 +983,7 @@ EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
   "Cases with no quantile at all for a cost category (share==NA)" = dcast(tmp10[is.na(share)], GLOBIOM_Species + CROPTECH ~ cost, value.var = "share", length)
 
 )
+
 
 
 ## [GLOBIOM_COSTS_PHYSICAL_QUANTITIES] ----
