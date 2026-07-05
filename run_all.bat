@@ -146,12 +146,32 @@ if !errorlevel! equ 0 (
   )
 
   call "%CODE_DIR%\05_2_cost_allocation_runner.bat" %DATABASE_DIR%
-  
+
   if !errorlevel! neq 0 (
     echo ERROR: Step 5.2 -- 05_2_cost_allocation_runner.bat failed with exit code !errorlevel!
     exit /b !errorlevel!
   )
-  
+
+  "%RSCRIPT_PATH%" 05_3_collect_results_and_compute_globiom_costs.R ^
+    database_dir="%DATABASE_DIR%" ^
+    load_folder="05_cost_allocation" ^
+    save_folder="05_cost_allocation"
+
+  if !errorlevel! neq 0 (
+    echo ERROR: Step 5.3 -- 05_3_collect_results_and_compute_globiom_costs.R failed with exit code !errorlevel!
+    exit /b !errorlevel!
+  )
+
+  "%RSCRIPT_PATH%" 05_4_cost_allocation_validation.R ^
+    database_dir="%DATABASE_DIR%" ^
+    load_folder="05_cost_allocation" ^
+    save_folder="05_cost_allocation"
+
+  if !errorlevel! neq 0 (
+    echo ERROR: Step 5.4 -- 05_4_cost_allocation_validation.R failed with exit code !errorlevel!
+    exit /b !errorlevel!
+  )
+
   echo Step 5 completed successfully.
 ) else (
   echo Step 5: SKIPPED
