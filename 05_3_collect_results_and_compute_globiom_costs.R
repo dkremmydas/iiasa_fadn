@@ -990,7 +990,7 @@ EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
 #' ------------------------------------------------------------------------------
 #' Convert the costs to physical quantities (kg/ha) 
 
-# TODO
+# TODO after getting the sources of the prices
 
 
 

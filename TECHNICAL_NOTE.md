@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Executive Summary
+## 1. Summary
 
 This note documents the R/GAMS pipeline that converts EU Farm Accountancy Data Network (FADN) farm-level accountancy data into per-hectare and per-unit production costs for the GLOBIOM model. FADN reports each farm's costs as farm-level totals per cost category (e.g. total fertiliser spend), not broken down by the individual activities. GLOBIOM, on the other hand, needs unit costs (€/ha) by **crop**, **production system** (subsistence SS, low-input LI, high-input HI, irrigated IR) and **NUTS2 region**.
 
@@ -18,39 +18,34 @@ The final deliverable, `GLOBIOM_COSTS.RDS`, is validated both internally (accoun
 
 ---
 
-## 2. Project Background and Objective
+## 2. Background and Objective
 
-IIASA's GLOBIOM model requires production-cost inputs at a resolution that no single data source provides directly: **€/ha by crop, by production system, by NUTS2 region, for the years 2000, 2010 and 2020**. FADN is the richest available source of farm-level cost data for the EU, but it has two structural limitations relative to this requirement:
+IIASA's GLOBIOM model requires production-cost inputs at a resolution that no single data source provides directly: **€/ha by crop, by production system, by NUTS2 region, for the years 2000, 2010 and 2020**. FADN is the richest available source of farm-level cost data for the EU, but it has two limitations relative to this requirement:
 
-- **Costs are reported at farm level, not per activity.** A mixed farm growing wheat, maize and barley reports one total fertiliser bill, not three.
-- **FADN does not use GLOBIOM's classification.** Regions are FADN NUTS2 codes, farms are classified by Type of Farming (TF14) rather than by GLOBIOM production system, and the panel used here runs 2014–2020, not back to 2000.
+- **Costs are reported at farm level, not per activity.** 
+- **FADN does not use GLOBIOM's classification.** 
 
-The objective of this module is to statistically allocate FADN's farm-level cost totals down to the crop level, aggregate the results into GLOBIOM's crop/region/production-system grid, and extend them across the three GLOBIOM benchmark years, producing a defensible, validated, and reproducible cost dataset for use as a GLOBIOM model input.
+The objective of this module is to statistically allocate FADN's farm-level cost totals down to the crop level, aggregate the results into GLOBIOM's crop/region/production-system grid, and extend them across the three GLOBIOM benchmark years, producing a validated, and reproducible cost dataset for use as a GLOBIOM model input.
 
-This note documents the pipeline as implemented in the `code/` repository: raw FADN import, table construction, outlier handling, imputation, the cost-allocation optimisation, the mapping to GLOBIOM nomenclature, and validation.
+This note documents the pipeline as implemented in the [github](https://github.com/dkremmydas/iiasa_fadn) repository: raw FADN import, table construction, outlier handling, imputation, the cost-allocation optimisation, the mapping to GLOBIOM nomenclature, and validation.
 
 ---
 
 ## 3. Overview of the FADN Data Used
 
-FADN (Farm Accountancy Data Network) is a panel of commercial farm accounts collected annually across EU member states, following the RICC/1680 reporting nomenclature. Farms in the sample are classified along three main dimensions used throughout this pipeline:
-
-- **Region**: NUTS0 (country), NUTS1, NUTS2.
-- **Type of Farming (TF14 / TF8 / TF3)**: a 14-class technical-economic specialisation typology (aggregating to 8 and to a 3-way crop/animal/mixed split). See Annex C for the full table.
-- **Economic size class (ESC / ESC6)**: a 14-class standard-output size classification, aggregated to 6 bands (small/medium/large groupings). See Annex C.
-- **Organic status**: conventional, organic, mixed, or converting.
+FADN (Farm Accountancy Data Network) is a panel of commercial farm accounts collected annually across EU member states, following the RICC/1680 reporting nomenclature. 
 
 Raw data arrives as one CSV file per country per year from 2014–2020. Because the 2000 and 2010 GLOBIOM benchmark years fall outside this window, this pipeline does not estimate them independently from FADN; it derives them from the 2020 estimate by scaling with GLOBIOM's own output-value index (see §9 and §12).
 
 We split the FADN original csv dataset into the following tables, which are used throughout the pipeline:
 
 - **Table A+B** — farm identification / structure
-- **Table SE** — farm economic results
-- **Table H** — cost-category breakdown
-- **Table I** — crop-level area / production / output
 - **Table C** — labor
 - **Table D** — assets
+- **Table H** — cost-category breakdown
+- **Table I** — crop-level area / production / output
 - **Table M** — subsidies
+- **Table SE** — farm economic results
 
 See Annex C for the full list of columns and codes.
 
@@ -71,44 +66,16 @@ Each script follows the repository's "R Flow" convention as described in Annex G
 
 ---
 
-## 5. Definition of Farms, Activities, and Cost Categories
+## 5. Cost Allocation Problem
 
-### 6.1 Farms
-
-A farm is a single FADN accountancy unit (`ID`), observed in one or more years, tagged with its NUTS0/1/2 region, TF14/TF8 type of farming, ESC6 economic size class, organic status, and a FADN sampling/extrapolation weight (`SYS02`) used to weight all downstream aggregate estimates.
-
-### 6.2 Activities (crops)
-
-FADN reports land use and output across ~58 standardised crop/land-use codes (e.g. `CWHTC` common wheat, `CMZ` grain maize, `CBRL` barley — full list in Annex C), each with area (ha), production, output value, yield and price. Not every FADN crop code maps to a GLOBIOM crop, and a few GLOBIOM crops (sugar cane `SugC`, sweet potato `SwPo`, millet `Mill`, groundnut `Gnut`) have no FADN counterpart and are therefore not estimated by this pipeline (see Annex C, `crops_FADN_to_GLOBIOM`).
-
-The output value (`TO`) carried into cost allocation is **not** the raw value as originally reported by the farm: Step 4 (`04_impute.R`) reconciles each activity's reported `TO` against an independent `Area × Price × Yield` estimate (after outlier/imputation corrections to yield and price) into a rebalanced value, `To.est.new`, which is what Table I passes downstream as `TO`. This matters because `y(f,i)` in the HPD model (§8.1) is this rebalanced value, not the farm's originally-reported output.
-
-### 6.3 Cost categories
-
-FADN Table H reports roughly 40 elementary cost items (e.g. code `5010` "Electricity", `3020`/`3010` "Wages and social security"), which the pipeline groups into standardised cost categories (e.g. `IFERT_V`, `IPROT_V`, `ICNTR_V`, `LABOR_VALUE`, …; full mapping in Annex B). These categories are further split by `CONFIG$costs_groups` in `05_1_cost_allocation_prepare_data.R` into three groups:
-
-- **`costs_crop_spec`** — directly attributable to the crop sector (seeds `ISED_V`, fertiliser `IFERT_V`, plant protection `IPROT_V`, other crop-specific costs `ICRPOTH_V`).
-- **`costs_lvst_spec`** — directly attributable to the livestock sector (feed, veterinary, and other livestock-specific costs — 10 categories).
-- **`costs_to_allocate`** — shared overheads that must be split between the crop and livestock sectors before further allocation: contract work (`ICNTR_V`), fuel and lubricants (`IFULS_V`), electricity (`IELE_V`), heating fuel (`IHFULS_V`), water (`IWATR_V`), and labour (`LABOR_VALUE`).
-
-`CONFIG$costs_to_crops` further restricts each cost category to the crop activities it is plausibly relevant to (e.g. seed costs exclude permanent crops, which are not re-seeded annually; overhead categories exclude fallow land and unused grassland).
-
-An artificial **`VALUE_ADDED`** category is added as the residual between a crop's total output value and the sum of its allocated costs, so that — by construction — the input-output coefficients for any activity sum to 1 (see §8.1). This residual absorbs capital, land and entrepreneurial returns not captured by the explicit cost categories, and also serves as a data-quality screen: farms with negative value added (allocated crop costs exceeding output) are excluded from the estimation entirely.
-
-**Labour treatment** is a configurable policy choice (`CONFIG$labour_type`): `"paid_labor"` (default — only actually paid wages, from FADN Table H), `"opportunity_cost"` (paid + unpaid labour hours valued at an estimated market wage), or `"none"` (labour excluded from the allocation altogether). The wage rate used for the opportunity-cost option is estimated per farm from its own paid-wage rate where available, falling back through a NUTS1×TF14 → NUTS0×TF14 → NUTS0 → EU-wide median cascade when a farm's own rate is missing or degenerate (zero paid hours with positive wages paid, etc.).
-
----
-
-## 7. Cost Allocation Problem
-
-FADN gives, for each farm, a set of cost-category totals (e.g. "this farm spent €4,200 on fertiliser") and a set of per-crop output values (e.g. "this farm produced €3,000 of wheat and €5,000 of maize"), but **not** the split of that €4,200 fertiliser bill between wheat and maize. GLOBIOM needs exactly that split, aggregated to €/ha by crop, production system and region.
+FADN gives, for each farm, a set of cost-category totals and a set of per-crop output values, but **not** the allocation of the cost categories to the individual crops. 
 
 The pipeline solves this in two sequential allocation problems:
 
-1. **Sector split** (crop vs. livestock) for the shared overhead cost categories (`costs_to_allocate`). Crop-specific and livestock-specific costs need no split — they are assigned 100% to their sector directly.
-2. **Crop-level split** within the crop sector — for each remaining cost category, the farm's crop-sector total must be divided across the individual crop activities the farm grows. This cannot be resolved from farm-level accounting alone (there is no direct observation of "wheat's share of this farm's fertiliser bill"), so it is solved statistically, using information pooled across similar farms, via the Bayesian HPD model described in §8.
+1. **Sectoral allocation** (crop vs. livestock) for the shared overhead cost categories (`costs_to_allocate`): contract work (`ICNTR_V`), fuel and lubricants (`IFULS_V`), electricity (`IELE_V`), heating fuel (`IHFULS_V`), water (`IWATR_V`), and labour (`LABOR_VALUE`). Crop-specific and livestock-specific costs need no split — they are assigned 100% to their sector directly.
+2. **Crop-level allocation** within the crop sector — for each remaining cost category, the farm's crop-sector total must be divided across the individual crop activities the farm grows. This cannot be resolved from farm-level accounting alone, so it is solved statistically, using information pooled across similar farms, via the Bayesian HPD model described in §6.
 
-### 7.1 Sector split methodology ("MED" approach)
+### 5.1 Sectoral allocation methodology 
 
 For each `YEAR × NUTS0 × ESC6 × cost_category` cell, the ratio of crop-sector to animal-sector cost is computed from the sampling-weighted sums of the shared cost categories across farms of each `TF3` sector orientation (`alloc = Crop sector / Animal sector`). This ratio is then applied to split each individual farm's shared cost:
 
@@ -120,9 +87,7 @@ For each `YEAR × NUTS0 × ESC6 × cost_category` cell, the ratio of crop-sector
 
 ---
 
-## 8. Methodological Approach
-
-### 8.1 Model Specification
+### 5.2 Crop-level allocation
 
 For each `(YEAR-period, NUTS0, NUTS2, TF14)` cell, let `f` index farms in that cell, `i` index crop activities, and `k` index cost categories (including the artificial `VALUE_ADDED` category). The model assumes a **Leontief (fixed-coefficient) technology in value terms**: farm `f`'s observed total spend on cost category `k` equals the sum, over its crop activities, of that activity's output value times a shared input-output coefficient, plus a farm-specific residual:
 
@@ -139,8 +104,6 @@ An adding-up constraint ensures that, for every activity, the cost shares across
 ```
 
 Coefficients are constrained non-negative (they are interpreted as cost shares of output value).
-
-### 8.2 Estimation and Allocation Procedure
 
 Coefficients are estimated by minimising a **Bayesian / HPD (Highest Posterior Density) objective** — a penalised quadratic program combining a prior-adherence term and a data-fit term:
 
@@ -159,8 +122,6 @@ z      = zPrior + λ_fit · zFit                                      (λ_fit = 
 
 The model is solved independently for every `(YEAR-period, NUTS0, NUTS2, TF14)` combination present in the data — i.e. one QCP/NLP solve per region × farm-type × period — implemented as a `LOOP` in GAMS (`05_2_cost_allocation_hpd.gms`) with an NLP solver (CONOPT/IPOPT-class). Two year-periods are estimated: a single-year **"2020"** period, and a pooled multi-year **"2014-2020"** period used as a fallback where 2020-only data is too sparse (see §9).
 
-### 8.3 Residual Adjustment and Consistency with Observed Costs
-
 Because `β` is shared across all farms in a cell, applying it directly to an individual farm's output values will not, in general, reproduce that farm's own observed cost exactly — that discrepancy is precisely what the residual `e(f,k)` captures in estimation. A second, **deterministic** correction step is applied after solving, so that farm-level accounting is satisfied exactly:
 
 ```text
@@ -175,7 +136,7 @@ Every solved cell records diagnostics (`modelStat`, `solveStat`, `zPrior`, `zFit
 
 ---
 
-## 9. Implementation Workflow
+## 6. Implementation Workflow
 
 ```text
 01_import_fadn_data.R  →  02_convert_to_tables.R  →  03_outliers.R  →  04_impute.R
@@ -211,7 +172,7 @@ Every solved cell records diagnostics (`modelStat`, `solveStat`, `zPrior`, `zFit
 
 ---
 
-## 10. Description of Outputs
+## 7. Description of Outputs
 
 All outputs are written under `database/05_cost_allocation/`:
 
@@ -230,63 +191,31 @@ All outputs are written under `database/05_cost_allocation/`:
 
 ---
 
-## 11. Validation and Quality Checks
+## 8. Validation and Quality Checks
 
 **Internal consistency checks** (05_3), reported as pass/fail counts plus offending-cell listings in `_collected_results.xlsx`:
 
 - SS ≤ LI ≤ HI ≤ IR cost ordering, before and after correction.
-- Output-value ordering across production systems (a prerequisite check, independent of cost).
+- Output-value ordering across production systems.
 - Cost/ha vs. output-value/ha (cell-level and aggregate-level).
 - EU-wide range check (NUTS2 vs. EU median ratio) before and after capping.
 - Sum-of-individual-categories vs. validated total, per cell (should match by construction after the final rescaling step).
 
-**External validation** (05_4) compares `GLOBIOM_COSTS.RDS` against an independent benchmark dataset (`validation_data_v2.xlsx`), matched through configurable crosswalks (`CONFIG$costs_map`, `years_map`, `nuts_map`, `activity_map`). Metrics computed per cost category: Mean Error, Mean Absolute Error, RMSE, MAPE, normalised RMSE (vs. mean and vs. range), correlation, and R². The script also compares the estimated LI/HI/IR interquartile range against the benchmark's own quantile range, and flags NUTS2 regions whose estimate deviates from the benchmark by more than a factor of two.
+**External validation** (05_4) compares `GLOBIOM_COSTS.RDS` against an independent benchmark dataset (`validation_data_v2.xlsx` in external data). Metrics computed per cost category: Mean Error, Mean Absolute Error, RMSE, MAPE, normalised RMSE (vs. mean and vs. range), correlation, and R². The script also compares the estimated LI/HI/IR interquartile range against the benchmark's own quantile range, and flags NUTS2 regions whose estimate deviates from the benchmark by more than a factor of two.
 
 **Visual spot-checking**: NUTS2 choropleth maps (one per crop, faceted by cost category; one map faceted by crop using the "all costs" total) classify each region's value relative to the **median of its own facet** into five bands (< 0.2×, 0.2–0.5×, 0.5–2× ["normal"], 2–5×, > 5× the facet median), using a diverging colour scale so extreme regions are immediately visible; each facet's median (€/ha) is printed in its panel title for reference.
 
-**GAMS-side diagnostics**: `modelStat`, `solveStat`, `okSolve`, and the `zPrior`/`zFit` objective decomposition are recorded per solved cell, allowing identification of non-converged or poorly-fit `NUTS0 × NUTS2 × TF14 × YEAR-period` cells.
 
 ---
 
-## 12. Interpretation of Results
-
-The delivered unit costs are **modelled, not directly observed** — FADN does not record per-crop costs, so the values in `GLOBIOM_COSTS.RDS` represent the Bayesian-optimal allocation of each farm's observed total cost, consistent with regional/typological average cost-share patterns (the priors) and constrained to reproduce farm-level accounting exactly (§8.3).
-
-- **HI** corresponds to the median (q50) of the cross-farm distribution of estimated unit costs in a cell — a "typical farm" reference.
-- **LI** and **IR** correspond to the 25th and 75th percentiles of that same empirical distribution. These are **not** independently modelled low-/high-input technology scenarios; they are a data-driven proxy for GLOBIOM's production-system spread, under the assumption that the observed cross-farm cost dispersion reflects real intensity differences.
-- **SS** is not estimated from data at all — FADN's commercial-farm sample structurally under-represents subsistence farming — and is instead derived from LI via a fixed discount ratio (`CONFIG$croptech_ratios$SS_LI`, default 0.25).
-- **2000 and 2010** values are **not** independently re-estimated from historical FADN data (which does not extend that far back in this pipeline's configured import window). They are the 2020 estimate scaled by GLOBIOM's own output-value trend for that crop/region, so they inherit whatever price and yield assumptions are embedded in the GLOBIOM baseline series, and will not capture any genuine shift in cost-allocation patterns that occurred over 2000–2020.
-
----
-
-## 13. Limitations and Assumptions
+## 9. Limitations and Assumptions
 
 - **Sample coverage.** FADN only surveys commercial farms above a national economic-size threshold; subsistence and very small farms are structurally under-represented, which is why the SS production system is derived by a fixed ratio rather than estimated.
-- **Regional correspondence.** FADN NUTS2 codes and GLOBIOM regions are matched via static crosswalk tables (`external_data/FADN_GLOBIOM_mappings.xlsx`) that may not perfectly align administrative and modelling geographies.
 - **Crop coverage.** Several GLOBIOM crops (sugar cane, sweet potato, millet, groundnut) have no FADN counterpart and are not produced by this pipeline.
 - **Farm-type restriction.** Only TF14 15/16 (specialist arable) farms feed the GLOBIOM cost estimates in step 05_3, and farms with more than 5 distinct crop activities are excluded as an implausibility filter — both choices narrow the effective sample and could exclude legitimately diversified farms.
 - **Labour cost policy.** The choice between paid-labour-only, opportunity-cost, or no labour cost is a modelling decision (`CONFIG$labour_type`) that materially changes cost totals, and is not itself empirically validated.
-- **Prior shrinkage.** The Bayesian priors and their geographic fallback cascade mean sparsely sampled NUTS2/TF14/crop cells effectively "borrow strength" from broader regions, which can mask genuine local variation.
 - **Historical projection is a scaling assumption, not a re-estimation** (see §12).
 - **Rule-based corrections.** The ordering, output-value-cap, and EU-range-cap corrections in 05_3 use fixed, calibration-chosen parameters (`max_ratio_across_eu = 5`, the `croptech_ratios`) rather than statistically fitted values.
-- **Solver behaviour.** The HPD objective is a smooth but non-convex normalised-residual quadratic program; convergence to a local rather than global optimum is possible, mitigated by initialising `beta` at the prior mean.
-
----
-
-## 14. Reproducibility and Delivered Files
-
-The full pipeline is reproducible end-to-end from a single `run_all.bat` invocation (steps 1 through 5.4), given:
-
-- `database/config.ini`, generated once by `install.bat` (paths, R/GAMS executables).
-- The IIASA-provided `external_data/` folder (dictionaries, GLOBIOM mapping tables, GLOBIOM price/area/production data, validation dataset) — not stored in git.
-
-Code is version-controlled in the `code/` git repository; `database/` (generated) and `external_data/` (provided) are excluded from git per the repository layout in `CLAUDE.md`. No randomised elements were identified in the pipeline; given identical inputs and solver, GAMS NLP solves are deterministic modulo solver-path dependence for the non-convex objective.
-
----
-
-## 15. Conclusions
-
-This pipeline turns EU FADN farm-level accountancy micro-data into a GLOBIOM-ready panel of production costs by crop, production system, region and benchmark year. It does so through a Bayesian input-output allocation model that respects farm-level accounting identities exactly while borrowing statistical strength from regional and farm-type peer groups, followed by a transparent, auditable, rule-based post-processing layer that guarantees cross-technology and cross-region plausibility. Both internal consistency and external benchmark validation are built into the pipeline, with diagnostic workbooks and choropleth maps to support quality review at every stage.
 
 ---
 
