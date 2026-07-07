@@ -7,11 +7,11 @@
 
 ## 1. Summary
 
-This note documents the R/GAMS pipeline that converts EU Farm Accountancy Data Network (FADN) farm-level accountancy data into per-hectare and per-unit production costs for the GLOBIOM model. FADN reports each farm's costs as farm-level totals per cost category (e.g. total fertiliser spend), not broken down by the individual activities. GLOBIOM, on the other hand, needs unit costs (€/ha) by **crop**, **production system** (subsistence SS, low-input LI, high-input HI, irrigated IR) and **NUTS2 region**.
+This note documents the R/GAMS pipeline that converts EU Farm Accountancy Data Network (FADN) farm-level accountancy data into per-hectare production costs for the GLOBIOM model. FADN reports each farm's costs as farm-level but not allocated to individual activities. GLOBIOM, on the other hand, needs unit costs (€/ha) by **crop**, **production system** (subsistence SS, low-input LI, high-input HI, irrigated IR) and **NUTS2 region**.
 
 The pipeline closes this gap in two stages:
 
-1. A **Bayesian (HPD – Highest Posterior Density) input-output allocation model**, implemented in GAMS, estimates farm-level unit costs per crop and cost category, using a Leontief (fixed-coefficient) technology whose coefficients are shrunk toward regional/farm-type priors and then corrected so they reproduce each farm's own observed total cost exactly.
+1. A **Bayesian (HPD – Highest Posterior Density) input-output allocation model**, implemented in GAMS, estimates farm-level unit costs per crop and cost category, using a Leontief (fixed-coefficient) technology whose coefficients are regularised toward regional/farm-type priors and then corrected so they reproduce each farm's own observed total cost exactly.
 2. A rule-based **R post-processing layer** aggregates the farm-level estimates to NUTS2/EU quantiles, maps them onto the GLOBIOM crop/region/production-system classification, enforces cross-technology and cross-region plausibility (ordering, output-value caps, EU-wide outlier caps), projects 2020 estimates back to 2000/2010 using GLOBIOM output-value trends, and re-splits the validated total costs back into individual cost categories.
 
 The final deliverable, `GLOBIOM_COSTS.RDS`, is validated both internally (accounting-consistency and plausibility checks) and externally (comparison against an independent benchmark dataset, with choropleth maps to spot outlier NUTS2 regions).
