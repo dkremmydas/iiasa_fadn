@@ -19,7 +19,7 @@
 
 
 CONFIG = list(
-  database_dir = "E:/iiasa_fadn/database",
+  database_dir = "E:/iiasa_fadn/database"
 )
 
 if (file.exists("config.local.R")) {

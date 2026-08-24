@@ -70,7 +70,7 @@ CONFIG = list(
   external_data_dir = "E:/iiasa_fadn/external_data",
 
   #Where the fadn raw csv files are
-  fadn_metadata = "E:/iiasa_fadn/external_data/raw_data_codes.inc.2020.R",
+  fadn_metadata = "%external_data_dir%/raw_data_codes.inc.2020.R",
 
   #Where to save a report file of this step
   report_file="_report.xlsx"
@@ -125,7 +125,7 @@ for (var in names(env_vars)) {
 #Replace the references to other CONFIG elements in the CONFIG list
 for (key in names(CONFIG)) {
   value <- CONFIG[[key]]
-  if (is.character(value) && grepl("%.+%", value)) {
+  if (is.character(value) && length(value) == 1 && grepl("%.+%", value)) {
 
     ref_key <- sub(".*%([^%]+)%.*", "\\1", value)
     ref_value <- CONFIG[[ref_key]]
