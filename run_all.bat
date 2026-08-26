@@ -15,7 +15,7 @@ set "RUN_STEPS=1 2 3 4 5"
 REM Default database directory for bootstrapping. Try to read from environment variable IIASA_FADN_DATABASE_DIR, otherwise use "database" as default.
 set "DATABASE_DIR=%IIASA_FADN_DATABASE_DIR%"
 if "%DATABASE_DIR%"=="" (
-  set "DATABASE_DIR=E:\iiasa_fadn\database"
+  set "DATABASE_DIR=database"
 )
 
 if exist "config.local.bat" (

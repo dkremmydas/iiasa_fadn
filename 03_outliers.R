@@ -202,7 +202,7 @@ for (var in names(env_vars)) {
 #Replace the references to other CONFIG elements in the CONFIG list
 for (key in names(CONFIG)) {
   value <- CONFIG[[key]]
-  if (is.character(value) && grepl("%.+%", value)) {
+  if (is.character(value) && length(value) == 1 && grepl("%.+%", value)) {
 
     ref_key <- sub(".*%([^%]+)%.*", "\\1", value)
     ref_value <- CONFIG[[ref_key]]
