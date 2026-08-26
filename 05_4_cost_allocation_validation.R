@@ -87,6 +87,9 @@ CONFIG <- list(
   # Validation data path
   validation_path = "%external_data_dir%\\validation_data_v2.xlsx",
 
+  #Globiom phase3 costs (previous estimations)
+  phase3_costs_csv = "%external_data_dir%\\globiom_eu_crop_costs\\phase3_globiom_ready_crops_inputs_2014_2020.csv",
+
   cost_results_rds = "GLOBIOM_COSTS.RDS",
 
 
@@ -302,6 +305,18 @@ GLOBIOM_COSTS = readRDS(file.path(CONFIG$database_dir, CONFIG$save_folder, CONFI
 
 
 
+## [PHASE3_GLOBIOM_COST_DATA] ----
+#' ------------------------------------------------------------------------------
+#' These are the previous (before this project; LAMASUS) estimations.
+#' We keep only 2020 data, and we will use it to compare with the new estimations.
+
+tmp1 <- data.table(
+  read.csv(file.path(CONFIG$phase3_costs_csv))
+)
+
+PHASE3_GLOBIOM_COST_DATA = tmp1[year==2020]
+
+
 
 ## [VALIDATION_DATA] ----
 #' ------------------------------------------------------------------------------
@@ -513,7 +528,7 @@ map_xlim = c(2200000, 7150000)
 map_ylim = c(1380000, 5500000)
 
 extreme_colors = setNames(
-  c("#2166AC", "#92C5DE", "#F7F7F7", "#F4A582", "#B2182B"),
+  c("#2166ac", "#86b6ef", "#f0efec", "#efa9a0", "#b2182b"),
   CONFIG$map_extreme_ratio_labels
 )
 
@@ -542,7 +557,7 @@ for (crop_i in sort(unique(tmp1$GLOBIOM_Species))) {
     geom_sf(data = NUTS_SHP0, fill = "grey85", color = NA) +
     geom_sf(aes(fill = class), color = "white", linewidth = 0.1) +
     coord_sf(xlim = map_xlim, ylim = map_ylim) +
-    scale_fill_manual(name = "vs cost category median", values = extreme_colors, drop = FALSE, na.value = "grey90") +
+    scale_fill_manual(name = "vs cost category median", values = extreme_colors, drop = FALSE, na.value = "grey80") +
     facet_wrap(~cost, labeller = as_labeller(facet_labels)) +
     ggtitle(paste0(crop_i, " - cost per ha by category (HI, 2020)")) +
     theme_void() +
@@ -572,13 +587,11 @@ PLOT.list[["NUTS2 map - all crops (all costs)"]] = ggplot(tmp5) +
   geom_sf(data = NUTS_SHP0, fill = "grey85", color = NA) +
   geom_sf(aes(fill = class), color = "white", linewidth = 0.1) +
   coord_sf(xlim = map_xlim, ylim = map_ylim) +
-  scale_fill_manual(name = "vs crop median", values = extreme_colors, drop = FALSE, na.value = "grey90") +
+  scale_fill_manual(name = "vs crop median", values = extreme_colors, drop = FALSE, na.value = "grey80") +
   facet_wrap(~GLOBIOM_Species, labeller = as_labeller(facet_labels)) +
   ggtitle("Total cost per ha (all costs) by crop (HI, 2020)") +
   theme_void() +
   theme(plot.background = element_rect(fill = "white", color = NA))
-
-
 
 
 

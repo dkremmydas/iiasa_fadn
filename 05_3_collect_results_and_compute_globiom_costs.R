@@ -17,6 +17,7 @@
 library(data.table)
 library(ifmcapRtools)
 library(ggplot2)
+library(sf)
 
 options(width = 200, scipen = 999)
 
@@ -969,6 +970,12 @@ GLOBIOM_COSTS_FINAL[,NUTS0:=substr(GLOBIOM_NUTS_ID,1,2)]
 
 EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
 
+  "Mean Cost per crop and croptech (year 2020)" = dcast(
+    GLOBIOM_COSTS_FINAL[YEAR==2020 & cost=="all costs",
+  .(cost_ha.mean=mean(cost_ha,na.rm=T)),by=.(GLOBIOM_Species,CROPTECH)],
+  GLOBIOM_Species~CROPTECH,value.var="cost_ha.mean"
+  ),
+
   "Source of category quantiles (before scaling to the total)" = tmp10[, .N, by = .(source, CROPTECH)],
 
   "Check: sum of category cost_ha vs total cost_ha (YEAR-2020)" =
@@ -988,9 +995,78 @@ EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
 
 ## [GLOBIOM_COSTS_PHYSICAL_QUANTITIES] ----
 #' ------------------------------------------------------------------------------
-#' Convert the costs to physical quantities (kg/ha) 
+#' Convert the costs to physical quantities (kg/ha)
 
 # TODO after getting the sources of the prices
+
+
+
+## NUTS2 maps - mean total cost per crop ----
+#' ------------------------------------------------------------------------------
+#' For each crop, map the mean total cost per ha (all costs) by NUTS2, faceted by CROPTECH (2020).
+#' Shows the actual magnitude (EUR/ha) of GLOBIOM_COSTS_FINAL.
+
+NUTS_SHP = sf::st_read(file.path(CONFIG$external_data_dir, "gis", "NUTS_RG_20M_2016_3035.shp", "NUTS_RG_20M_2016_3035.shp"), quiet = TRUE)
+NUTS_SHP0 = NUTS_SHP[NUTS_SHP$LEVL_CODE == 0, ]
+
+map_xlim = c(2200000, 7150000)
+map_ylim = c(1380000, 5500000)
+
+tmp12 = GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost == "all costs", .(cost_ha.mean = mean(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH)]
+tmp12[, CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
+
+for (crop_i in sort(unique(tmp12$GLOBIOM_Species))) {
+
+  tmp13 = tmp12[GLOBIOM_Species == crop_i, .(NUTS_ID = GLOBIOM_NUTS_ID, CROPTECH, value = cost_ha.mean)]
+
+  tmp14 = merge(NUTS_SHP[NUTS_SHP$NUTS_ID %in% unique(tmp13$NUTS_ID), "NUTS_ID"], tmp13, by = "NUTS_ID")
+
+  p = ggplot(tmp14) +
+    geom_sf(data = NUTS_SHP0, fill = "grey85", color = NA) +
+    geom_sf(aes(fill = value), color = "white", linewidth = 0.1) +
+    coord_sf(xlim = map_xlim, ylim = map_ylim) +
+    scale_fill_gradient(name = "EUR/ha", low = "#cde2fb", high = "#0d366b", na.value = "grey80") +
+    facet_wrap(~CROPTECH, drop = FALSE) +
+    ggtitle(paste0(crop_i, " - mean total cost per ha (all costs, 2020)")) +
+    theme_void() +
+    theme(plot.background = element_rect(fill = "white", color = NA))
+
+  PLOT.list[[paste0("results_all_costs_", crop_i)]] = p
+
+}
+
+
+## NUTS2 maps - mean cost per crop and cost type ----
+#' ------------------------------------------------------------------------------
+#' For each crop and individual cost category, map the mean cost per ha by NUTS2, faceted by CROPTECH (2020).
+
+tmp15 = GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost != "all costs", .(cost_ha.mean = mean(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, cost)]
+tmp15[, CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
+
+combos = unique(tmp15[, .(GLOBIOM_Species, cost)])
+
+for (i in seq_len(nrow(combos))) {
+
+  crop_i = combos$GLOBIOM_Species[i]
+  cost_i = combos$cost[i]
+
+  tmp16 = tmp15[GLOBIOM_Species == crop_i & cost == cost_i, .(NUTS_ID = GLOBIOM_NUTS_ID, CROPTECH, value = cost_ha.mean)]
+
+  tmp17 = merge(NUTS_SHP[NUTS_SHP$NUTS_ID %in% unique(tmp16$NUTS_ID), "NUTS_ID"], tmp16, by = "NUTS_ID")
+
+  p = ggplot(tmp17) +
+    geom_sf(data = NUTS_SHP0, fill = "grey85", color = NA) +
+    geom_sf(aes(fill = value), color = "white", linewidth = 0.1) +
+    coord_sf(xlim = map_xlim, ylim = map_ylim) +
+    scale_fill_gradient(name = "EUR/ha", low = "#cde2fb", high = "#0d366b", na.value = "grey80") +
+    facet_wrap(~CROPTECH, drop = FALSE) +
+    ggtitle(paste0(crop_i, " - mean ", cost_i, " cost per ha (2020)")) +
+    theme_void() +
+    theme(plot.background = element_rect(fill = "white", color = NA))
+
+  PLOT.list[[paste0("results_", cost_i, "_", crop_i)]] = p
+
+}
 
 
 
@@ -1009,3 +1085,17 @@ saveRDS(COST_ESTIMATES, file.path(CONFIG$database_dir, CONFIG$save_folder, "COST
 saveRDS(GLOBIOM_COSTS_FINAL, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS.RDS"))
 
 save_to_excel(EXCEL.list, file.path(CONFIG$database_dir, CONFIG$save_folder, "_collected_results.xlsx"))
+
+
+## Saving maps ----
+#' ------------------------------------------------------------------------------
+
+dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "maps"), showWarnings = FALSE)
+
+for (plot_name in names(PLOT.list)) {
+  ggsave(
+    filename = file.path(CONFIG$database_dir, CONFIG$save_folder, "maps", paste0(plot_name, ".png")),
+    plot = PLOT.list[[plot_name]],
+    width = 14, height = 10, dpi = 150, bg = "white"
+  )
+}
