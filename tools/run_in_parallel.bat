@@ -3,7 +3,7 @@ setlocal enableDelayedExpansion
 
 
 :: Parameter 1 = the file from which to read the gams commands
-set "task_file=%1"
+set "task_file=%~1"
 
 :: Parameter 2 = the number of threads to utilize
 set "maxProc=%2"
@@ -60,7 +60,7 @@ for /l %%N in (1 1 %maxProc%) do set "cpu%%N="
 :: Launch the commands in a loop
 :: Modify the IN () clause as needed to retrieve the list of commands
   set launch=1
-  for /f "tokens=* delims=:" %%A in ('findstr /b ":::" "%1"') do (
+  for /f "tokens=* delims=:" %%A in ('findstr /b ":::" "%task_file%"') do (
     if !startCount! lss %maxProc% (
       set /a "startCount+=1, nextProc=startCount"
     ) else (

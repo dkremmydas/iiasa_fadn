@@ -1,6 +1,15 @@
 @echo off
-REM Set DATABASE_DIR from the first command-line argument
+REM Set DATABASE_DIR from the first command-line argument, falling back to
+REM IIASA_FADN_DATABASE_DIR (same precedence as the R scripts) if no argument is given
 set "DATABASE_DIR=%~1"
+if "%DATABASE_DIR%"=="" set "DATABASE_DIR=%IIASA_FADN_DATABASE_DIR%"
+
+if "%DATABASE_DIR%"=="" (
+  echo ERROR: No database directory given, and IIASA_FADN_DATABASE_DIR is not set.
+  echo Usage: %~nx0 ^<database_dir^>
+  echo    or: set IIASA_FADN_DATABASE_DIR=^<database_dir^> first.
+  exit /b 1
+)
 
 REM Convert DATABASE_DIR to an absolute path
 for %%I in ("%DATABASE_DIR%") do set "DATABASE_DIR=%%~fI"
