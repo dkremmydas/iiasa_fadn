@@ -126,8 +126,7 @@ CONFIG <- list(
 
   # Felicity cost category -> master category
   map_felicity_cost_to_master = list(
-    "N"                    = "Mineral fertilizer",
-    "PK"                   = "Mineral fertilizer",
+    "NPK"                  = "Mineral fertilizer", #We will manually sum N+PK
     "Protection"           = "Plant protection",
     "Fuel"                 = "Fuel",
     "Labour"               = "Labour",
@@ -388,6 +387,17 @@ tmp1 = data.table(
     file.path(CONFIG$felicity_econometric_method_csv)
   )
 )
+
+tmp1 <- rbindlist(use.names = T, list(
+  tmp1,
+  tmp1[input %in% c("N", "PK"),
+    .(
+      input = "NPK", p5 = sum(p5), p10 = sum(p10), p25 = sum(p25), p50 = sum(p50),
+      p75 = sum(p75), p90 = sum(p90), p95 = sum(p95), mean=sum(mean)
+    ),
+    by = .(level, method, country1, nuts2, year, crop, unit, measure)
+  ]
+))
 
 
 tmp2 <- merge(
