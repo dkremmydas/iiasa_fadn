@@ -45,20 +45,6 @@ GDX.list=list()
 
 ##..[CONFIG] Any other script configuration not in parameters ----
 
-# Precedence of configuration (1 is higher, 4 is lower):
-# 1. Enviromnment variables (e.g. DATABASE_DIR)
-# 2. Command-line arguments (e.g. database_dir="your_database_dir")
-# 3. config.ini (if exists)
-# 4. Defaults in CONFIG list of the R script (as defined above)
-
-#' If you want to use an element of the CONFIG list, within the CONFIG list, just refer to %element%.
-#' For example the following line
-#'   validation_path = "%external_data_dir%/validation_data_v2.xlsx",
-#' will use the value of  CONFI$external_data_dir" defined somewhere else in the CONFIG to create the validation_path. 
-#' This will happen at the end of all the parsing of the configuration, so you can refer to any element of the CONFIG in any other element of the CONFIG, 
-#'    even if it is defined later in the list, or even if it loaded form config.ini 
-#'    or from environment variables or command-line arguments.or from environment variables or command-line arguments.
-
 CONFIG = list(
   #Where the database folder is
   database_dir = "E:/iiasa_fadn/database",

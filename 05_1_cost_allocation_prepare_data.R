@@ -41,20 +41,6 @@ GDX.list <- list()
 
 ## ..[CONFIG] Any other script configuration not in parameters ----
 
-# Precedence of configuration (1 is higher, 4 is lower):
-# 1. Enviromnment variables (e.g. DATABASE_DIR)
-# 2. Command-line arguments (e.g. database_dir="your_database_dir")
-# 3. config.ini (if exists)
-# 4. Defaults in CONFIG list of the R script (as defined above)
-
-#' If you want to use an element of the CONFIG list, within the CONFIG list, just refer to %element%.
-#' For example the following line
-#'   validation_path = "%external_data_dir%/validation_data_v2.xlsx",
-#' will use the value of  CONFI$external_data_dir" defined somewhere else in the CONFIG to create the validation_path. 
-#' This will happen at the end of all the parsing of the configuration, so you can refer to any element of the CONFIG in any other element of the CONFIG, 
-#'    even if it is defined later in the list, or even if it loaded form config.ini 
-#'    or from environment variables or command-line arguments.or from environment variables or command-line arguments.
-
 CONFIG <- list(
   # Where the database folder is
   database_dir = "E:/iiasa_fadn/database",
@@ -79,10 +65,12 @@ CONFIG <- list(
   costs_groups = list(
     costs_crop_spec = c("IPROT_V", "ICRPOTH_V", "IFERT_V", "ISED_V"),
     costs_lvst_spec = c("ILOTH_VET_V", "ILVOTH_V", "IVET_V", "IPLTRFEDFPR_V", "IPIGFEDFPR_V", "ILVFEDFPR_V", "IPLTRFEDPUR_V", "IPIGFEDPUR_V", "IGRFEDCRSPUR_V", "IGRFEDCNCTRPUR_V"),
-    costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE")  
-  ),
+    costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE"),
+    overheads = c("IINSOTH_V", "IINT_V", "IOTHINS_AGR_V", "IOVHSOTH_V", "ITAX_V", "IUPKPLND_V", "IUPKP_V")
+  ),  #we do not use: "ILNDRNT_V", "ILNDTAX_V", "INUSE_Q", "IKUSE_Q", , "IOGAOTH_V", "IPUSE_Q", "IWGSS_V", "WAGE_PER_HOUR", "IRNT_V"
 
-  
+  #The farm types to include on the estimations
+  tf14.to.include = c(15,16),
 
   # Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
   costs_to_crops = list(
@@ -170,66 +158,7 @@ CONFIG <- list(
   report_file = "_report.xlsx"
 )
 
-if (file.exists("config.local.R")) {
-  source("config.local.R")
-}
-
-# Parse command-line arguments and update CONFIG
-## example: Rscript your_script.R database_dir="your_database_dir" capri_prices="your_capri_prices" save_gdx="your_save_gdx"
-args <- commandArgs(trailingOnly = TRUE)
-
-if (length(args) > 0) {
-  for (arg in args) {
-    if (grepl("=", arg)) {
-      key_value <- strsplit(arg, "=")[[1]]
-      key <- trimws(key_value[1])
-      value <- trimws(key_value[2])
-      CONFIG[[key]] <- value
-    }
-  }
-}
-
-# Parse config.ini and update CONFIG
-config_ini_path <- file.path(CONFIG$database_dir, "config.ini")
-if (file.exists(config_ini_path)) {
-  # Read the config file and update CONFIG
-  message("Loading configuration from ", config_ini_path)
-  config_lines <- readLines(config_ini_path)
-  for (line in config_lines) {
-    if (grepl("=", line)) {
-      key_value <- strsplit(line, "=")[[1]]
-      key <- trimws(key_value[1])
-      value <- trimws(key_value[2])
-      CONFIG[[key]] <- value
-    }
-  }
-}
-
-# Read environment variables and update CONFIG
-env_vars <- list(
-  database_dir = "IIASA_FADN_DATABASE_DIR"
-)
-for (var in names(env_vars)) {
-  if (!Sys.getenv(env_vars[[var]]) == "") {
-    CONFIG[[var]] <- Sys.getenv(env_vars[[var]])
-  }
-}
-
-
-#Replace the references to other CONFIG elements in the CONFIG list
-for (key in names(CONFIG)) {
-  value <- CONFIG[[key]]
-  if (is.character(value) && length(value) == 1 && grepl("%.+%", value)) {
-
-    ref_key <- sub(".*%([^%]+)%.*", "\\1", value)
-    ref_value <- CONFIG[[ref_key]]
-    if (is.character(ref_value)) {
-      value <- gsub(paste0("%", ref_key, "%"), ref_value, value, fixed = TRUE)
-    }
-    message("CONFIG element '", key, "' after parsing references: ", value)
-    CONFIG[[key]] <- value
-  }
-}
+CONFIG = ifmcapRtools::resolve_config(CONFIG,env_vars=list(database_dir="IIASA_FADN_DATABASE_DIR"))
 
 print(CONFIG)
 
@@ -240,7 +169,7 @@ print(CONFIG)
 #' ------------------------------------------------------------------------------
 
 dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "hpd"), recursive = TRUE)
-dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "validation_maps"), recursive = TRUE)
+dir.create(file.path(CONFIG$database_dir, CONFIG$save_folder, "validation","maps"), recursive = TRUE)
 
 
 # Load data ----
@@ -649,9 +578,18 @@ EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark
 #' Farm COSTS
 #' We will also add VALUE_ADDED here as an artificial input_Category
 
-tmp1 <- TABLE_H_med[
-  cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate),
-  .(ID, YEAR, cost_category, cost = value.crop)
+# tmp1 <- TABLE_H_med[
+#   cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate),
+#   .(ID, YEAR, cost_category, cost = value.crop)
+# ]
+# We will use the TABLE_H with all costs, as we observe that the VALUE_ADDED was too high when using the subset of costs.
+tmp1 <- TABLE_H[
+  !cost_category %in% c(
+    "WAGE_PER_HOUR", "IWGSS_V", "INUSE_Q", "IKUSE_Q", "ISEDFPR_V", "ISEDPUR_V",
+    "IOGAOTH_V", "IMEATPRS_V", "IGOATDAIRPRS_V", "ISHEPDAIRPRS_V", "IBUFDAIRPRS_V", "ICOWDAIRPRS_V", "ICRP_V",
+    "IFRST_V", "ILNDTAX_V", "ITAX_V"
+  ),
+  .(ID, YEAR, cost_category, cost = value)
 ]
 
 
@@ -665,13 +603,55 @@ tmp2 <- merge(
 FARMS_VALUE_ADDED_NEGATIVE <- tmp2[VALUE_ADDED < 0, .(ID, YEAR)]
 
 
-FARM_COSTS <- rbindlist(use.names = T, list(
+tmp3 <- rbindlist(use.names = T, list(
   anti_join_dt(tmp1, FARMS_VALUE_ADDED_NEGATIVE),
   anti_join_dt(
     tmp2[, .(ID, YEAR, cost_category = "VALUE_ADDED", cost = VALUE_ADDED)],
     FARMS_VALUE_ADDED_NEGATIVE
   )
 ))
+
+ FARM_COSTS = merge(
+  tmp3, 
+  TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID)]
+)
+
+
+# Statistics on how many farms have a negative value added, for the whole of Europe and per NUTS0
+EXCEL.list[["FARMS_VALUE_ADDED_NEGATIVE"]] <- list(
+  "EU summary" = merge(
+  tmp2[, .(ID, YEAR, VALUE_ADDED)],
+  TABLE_AB[, .(ID, YEAR, NUTS0)],
+  by = c("ID", "YEAR")
+)[, .(
+    N.farms = .N,
+    N.negative = sum(VALUE_ADDED < 0),
+    share.negative = sum(VALUE_ADDED < 0) / .N
+  ), by = YEAR],
+
+  "By NUTS0" = merge(
+  tmp2[, .(ID, YEAR, VALUE_ADDED)],
+  TABLE_AB[, .(ID, YEAR, NUTS0)],
+  by = c("ID", "YEAR")
+)[, .(
+    N.farms = .N,
+    N.negative = sum(VALUE_ADDED < 0),
+    share.negative = sum(VALUE_ADDED < 0) / .N
+  ), by = .(YEAR, NUTS0)][order(YEAR, -share.negative)],
+
+  "By TF14" = merge(
+  tmp2[, .(ID, YEAR, VALUE_ADDED)],
+  TABLE_AB[, .(ID, YEAR, TF14)],
+  by = c("ID", "YEAR")
+)[, .(
+    N.farms = .N,
+    N.negative = sum(VALUE_ADDED < 0),
+    share.negative = sum(VALUE_ADDED < 0) / .N
+  ), by = .(YEAR, TF14)][order(TF14, -share.negative)]
+)
+
+
+
 
 
 ### [FARM_ΤΟ] ----
@@ -685,7 +665,12 @@ for (cost in unique(FARM_COSTS$cost_category)) {
   tmp1[[cost]] <- TABLE_I[CROP %in% CONFIG$costs_to_crops[[cost]], .(TO = sum(TO)), by = .(ID, YEAR)][, cost_category := cost]
 }
 
-FARM_TO <- rbindlist(tmp1)
+FARM_TO <- merge(
+  rbindlist(tmp1), 
+  TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID)]
+)
+
+
 
 
 ### [RHO_DATA] ----
@@ -693,13 +678,16 @@ FARM_TO <- rbindlist(tmp1)
 #' The rho = [cost per category] / [total output of relevant production]
 #'
 
+#Although the FARM_COSTS contain all cost vategory, we wil calculate the RHO only for the cost categoies we find relevant.
+
 RHO_DATA <- merge(
-  FARM_COSTS,
+  FARM_COSTS[cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate,"VALUE_ADDED")],
   anti_join_dt(FARM_TO, FARMS_VALUE_ADDED_NEGATIVE),
   by = c("ID", "YEAR", "cost_category")
 )
 
 RHO_DATA[, cost.perc := cost / TO]
+
 
 
 ### [THETA_PRIOR] The prior input output coefficient ----
@@ -709,7 +697,7 @@ RHO_DATA[, cost.perc := cost / TO]
 
 tmp2 <- merge(
   RHO_DATA,
-  TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14, ORGANIC, w = SYS02)],
+  TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID, YEAR, NUTS0, NUTS2, TF14, ORGANIC, w = SYS02)],
   all.x = T, by = c("ID", "YEAR")
 )
 
@@ -748,6 +736,47 @@ THETA_PRIOR <- cascaded_aggregation(
   ),
   verbose = T
 )
+
+
+#' Summary statistics on the estimated theta priors: their distribution (overall,
+#' by cost category, by cost category+crop), the sample size (N) backing each
+#' estimate, and how much the cascade had to fall back to broader groups
+#' (NUTS2/TF14 -> TF14 -> nothing -> NUTS0 only) to reach cascade_threshold_N.
+EXCEL.list[["THETA_PRIOR"]] <- list(
+
+  "Overall distribution" = THETA_PRIOR[, as.list(c(
+  N.priors = .N,
+  mean = mean(weighted.mean, na.rm = T),
+  sd = sd(weighted.mean, na.rm = T),
+  quantile(weighted.mean, c(0, 0.25, 0.5, 0.75, 1), na.rm = T, names = T)
+))],
+
+  "By cost category" = THETA_PRIOR[, as.list(c(
+  N.priors = .N,
+  mean = mean(weighted.mean, na.rm = T),
+  sd = sd(weighted.mean, na.rm = T),
+  quantile(weighted.mean, c(0, 0.25, 0.5, 0.75, 1), na.rm = T, names = T)
+)), by = cost_category],
+
+  "By cost category and crop" = THETA_PRIOR[, as.list(c(
+  N.priors = .N,
+  mean = mean(weighted.mean, na.rm = T),
+  sd = sd(weighted.mean, na.rm = T),
+  quantile(weighted.mean, c(0, 0.25, 0.5, 0.75, 1), na.rm = T, names = T)
+)), by = .(cost_category, CROP)],
+
+  "N observations per prior" = THETA_PRIOR[, .(
+  N.priors = .N,
+  N.obs.min = as.double(min(N)), N.obs.q25 = quantile(N, 0.25), N.obs.median = as.double(median(N)),
+  N.obs.mean = mean(N), N.obs.q75 = quantile(N, 0.75), N.obs.max = as.double(max(N))
+), by = cost_category],
+
+  "Cascade level usage" =  attr(THETA_PRIOR, "cascade_source_stats")
+  
+)
+
+
+
 
 
 ### [THETA_SD] The prior input output coefficient ----
@@ -822,7 +851,7 @@ GDX.list[["year"]] <- list(
 GDX.list[["f"]] <- list(
   domains = c("f"),
   ts = paste0("farms"),
-  data = unique(TABLE_AB[, .(ID)])
+  data = unique(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(ID)])
 )
 
 
@@ -877,7 +906,7 @@ GDX.list[["nuts2"]] <- list(
 GDX.list[["tf14"]] <- list(
   domains = c("tf14"),
   ts = paste0("TF14"),
-  data = unique(TABLE_AB[, .(TF14)])
+  data = unique(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(TF14)])
 )
 
 
@@ -888,7 +917,7 @@ GDX.list[["tf14"]] <- list(
 GDX.list[["year_f"]] <- list(
   domains = c("year", "f"),
   ts = paste0("farm to years"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -899,7 +928,7 @@ GDX.list[["year_f"]] <- list(
 GDX.list[["year_f_organic"]] <- list(
   domains = c("year", "f", "ORGANIC"),
   ts = paste0("farm to years to ORGANIC status"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, ORGANIC)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, ORGANIC)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -910,7 +939,7 @@ GDX.list[["year_f_organic"]] <- list(
 GDX.list[["year_f_tf14"]] <- list(
   domains = c("year", "f", "TF14"),
   ts = paste0("farm to years to TF14"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, TF14)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, TF14)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -921,7 +950,7 @@ GDX.list[["year_f_tf14"]] <- list(
 GDX.list[["year_f_nuts2"]] <- list(
   domains = c("year", "f", "NUTS2"),
   ts = paste0("farm to years to NUTS2"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS2)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, NUTS2)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
@@ -932,7 +961,7 @@ GDX.list[["year_f_nuts2"]] <- list(
 GDX.list[["year_f_nuts0"]] <- list(
   domains = c("year", "f", "NUTS0"),
   ts = paste0("farm to years to NUTS0"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, NUTS0)], FARMS_VALUE_ADDED_NEGATIVE)
 )
 
 
