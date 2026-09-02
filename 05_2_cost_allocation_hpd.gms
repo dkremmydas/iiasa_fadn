@@ -29,7 +29,7 @@ $IFTHENI.controlled NOT %CONTROLLED% == "1"
 *  The script loops over all TF14-NUTS2 combinations for a NUTS0 and a YEAR
 
 * NUTS2, NUTS3
-$  SET RUN_NUTS0 "BG"
+$  SET RUN_NUTS0 "HU"
 
 *$  SET RUN_YEAR  "2020"
 $  SET RUN_YEAR  "2014-2020"
@@ -38,11 +38,10 @@ $  SET RUN_YEAR  "2014-2020"
 *$  SET RUN_NUTS2 "BG42"
 *$  SET RUN_TF14  "16"
 
-$  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd_input_data.gdx"
+$  SET HPD_DATA_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd\hpd_input_data.gdx"
 
-*$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\test.BG42.2014-2020.gdx"
-$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\results.BG.2014-2020.gdx"
-
+$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd\results.HU.2014-2020.gdx"
+*$  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd\results.BG.2020.gdx"
 
 $ENDIF.controlled
 
@@ -81,7 +80,7 @@ $     onEmbeddedCode  Python:
 $     offEmbeddedCode nuts2 f
 
 *In this case we are not debugging, so no need to show many things in the lst
-option limrow=0, limcol=0;
+*option limrow=0, limcol=0;
 
 
 
@@ -138,6 +137,14 @@ $   LOAD year_f_nuts2
 ;
 
 
+* --- NUTS0-wide run: one solve per (year,nuts0,tf14), beta estimated per nuts2 ---
+SET  yn0_tf14(year,nuts0,tf14)  'the tf14 values to loop over for this nuts0 / year';
+yn0_tf14(year,nuts0,tf14)$[ SUM(nuts2, year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14)) ] = YES;
+
+SET  fn2(f,nuts2)        'farm -> its nuts2 (rebuilt each tf14 iteration)';
+SET  nuts2_run(nuts2)    'nuts2 that have farms in the current (year,nuts0,tf14) solve';
+
+
 
 
 Parameters
@@ -174,11 +181,12 @@ Parameters
     y(f,i)          "output value of activity i on farm f"
     c(f,k)          "observed farm-level cost for input category k"
     beta0(year,nuts2,tf14,k,i)      "prior mean of input-output coefficient"
-    beta0_cur(k,i)
+    beta0_cur(nuts2,k,i)
     sd0(year,nuts2,tf14,k,i)        "prior standard deviation of coefficient"
-    sd0_cur(k,i)
+    sd0_cur(nuts2,k,i)
     w(f)            "farm sampling weight"
     actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
+    cScale(f)       "per-farm cost scale (total cost incl. value added) used to floor the fit denominator"
 ;
 
     y(f,i) = SUM{year,y_file(year,f,i)};
@@ -187,6 +195,7 @@ Parameters
     sd0(year,nuts2,tf14,k,i) =  sd0_file(year,nuts2,tf14,k,i);
     w(f) = SUM{year,w_file(year,f) };
     actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
+    cScale(f) = SUM{k, c(f,k)};
 
 Scalar
     lambdaFit       "relative weight on data-fit term" /0.5/
@@ -207,7 +216,7 @@ Scalar
 * Variables
 * ------------------------------------------------------------
 Positive Variables
-    beta(k,i)       "estimated input-output coefficients"
+    beta(nuts2,k,i)  "estimated input-output coefficients, per nuts2"
 
 ;
 
@@ -223,32 +232,38 @@ Variables
 * ------------------------------------------------------------
 Equations
     defCost(f,k)        "Leontief technology in value terms"
-    coeffSum(i)         "sum of coefficients equals 1 due to value-added residual"
+    coeffSum(nuts2,i)   "sum of coefficients equals 1 due to value-added residual (per nuts2)"
     objPrior            "prior component of HPD objective"
-    objFit              "data-fit component of HPD objective"
+    objFit             "data-fit component of HPD objective"
     objTotal            "total objective"
 ;
 
-* Equation (45): c_fk = sum_i y_fi * beta_ki + e_fk
+* Equation (45): c_fk = sum_i y_fi * beta_(nuts2(f))ki + e_fk
 defCost(rf,k)$[c(rf,k)]..
-    c(rf,k) =E= sum{i$[y(rf,i) and beta0_cur(k,i)], y(rf,i)*beta(k,i)} + e(rf,k);
+    c(rf,k) =E= sum{ (i,nuts2)$[y(rf,i) and beta0_cur(nuts2,k,i) and fn2(rf,nuts2)],
+                     y(rf,i)*beta(nuts2,k,i) } + e(rf,k);
 
 
-* Equation (46): for each activity, all cost shares incl. value added sum to 1
-coeffSum(i)$[SUM{k$beta0_cur(k,i),1}]..
-    sum(k$[beta0_cur(k,i)], beta(k,i)) =E= 1;
+* Equation (46): for each nuts2 x activity, all cost shares incl. value added sum to 1
+coeffSum(nuts2,i)$[ nuts2_run(nuts2) AND SUM{k$beta0_cur(nuts2,k,i),1} ]..
+    sum(k$[beta0_cur(nuts2,k,i)], beta(nuts2,k,i)) =E= 1;
 
 * HPD / normal prior penalty: minimize squared normalized deviation from prior means
 objPrior..
-    zPrior =E= sum((k,i)$[beta0_cur(k,i)], sqr((beta(k,i) - beta0_cur(k,i)) / (2*sd0_cur(k,i) + epsDiv)));
+    zPrior =E= sum((nuts2,k,i)$[nuts2_run(nuts2) AND beta0_cur(nuts2,k,i)],
+        sqr((beta(nuts2,k,i) - beta0_cur(nuts2,k,i)) / (2*sd0_cur(nuts2,k,i) + epsDiv)));
 
 * Data fit penalty (weighted least squares on residuals)
 *objFit..
 *    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*e(rf,k) );
 
+* The fit residual is normalised by the observed cost. Some cost categories are
+* tiny (< EUR 1) while others / the farm output are in the millions, so a bare
+* c(rf,k) denominator lets a single residual blow zFit past the CONOPT overflow
+* limit. Floor the denominator at 0.1% of the farm's total cost.
 objFit..
     zFit =E= sum((rf,k)$[c(rf,k)],
-        w(rf)*sqr(e(rf,k) / (c(rf,k) + epsDiv))
+        w(rf)*sqr(e(rf,k) / (c(rf,k) + 0.001*cScale(rf) + epsDiv))
     );
 
 
@@ -285,21 +300,35 @@ Parameters
 
 
 
-LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
+LOOP{ yn0_tf14(year,nuts0,tf14),
 
 
 
     put_utility 'log' /
         'Solving HPD_InputAllocation for year=' year.tl
         ', nuts0=' nuts0.tl
-        ', nuts2=' nuts2.tl
         ', tf14=' tf14.tl;
 
 
     rf(f)=NO;
-    rf(f)$[year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)] = YES;
-    beta0_cur(k,i)   = beta0(year,nuts2,tf14,k,i);
-    sd0_cur(k,i) = sd0(year,nuts2,tf14,k,i);
+    rf(f)$[ SUM(nuts2, year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14)) ] = YES;
+
+    fn2(f,nuts2) = NO;
+    fn2(f,nuts2)$[ year_f_nuts0_nuts2_tf14(year,f,nuts0,nuts2,tf14) ] = YES;
+
+    nuts2_run(nuts2) = NO;
+    nuts2_run(nuts2)$[ SUM(rf, fn2(rf,nuts2)) ] = YES;
+
+    beta0_cur(nuts2,k,i) = beta0(year,nuts2,tf14,k,i);
+    sd0_cur(nuts2,k,i)   = sd0(year,nuts2,tf14,k,i);
+
+*   Sanitise the prior before it enters objPrior (both guard against CONOPT overflow):
+*   - a prior cost share must be in [0,1]; THETA can exceed 1 when a farm's
+*     relevant output is near zero (share = cost / relevant-output).
+*   - THETA_SD can be ~1e-20 for a cell backed by 1-2 near-identical farms; the
+*     term (beta-beta0)^2 / (2*sd)^2 then has a gradient ~1e15.
+    beta0_cur(nuts2,k,i)$[ beta0_cur(nuts2,k,i) > 1 ]                          = 1;
+    sd0_cur(nuts2,k,i)$[ beta0_cur(nuts2,k,i) AND sd0_cur(nuts2,k,i) < 0.05 ]  = 0.05;
 
     option kill = defCost;  option kill = coeffSum;
     option kill = objPrior;  option kill = objFit;  option kill = objTotal;
@@ -308,28 +337,40 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
     option kill = zPrior;  option kill = zFit;  option kill = z;
 
 
-    beta.L(k,i) = beta0_cur(k,i) ;
+    beta.L(nuts2,k,i) = beta0_cur(nuts2,k,i) ;
+
+*   coeffSum already implies beta in [0,1]; make it explicit for the solver.
+    beta.up(nuts2,k,i) = 1;
+*   Implied range of the residual from beta in [0,1] and y >= 0
+*   (c - sum_i y_i  <=  e  <=  c). Stating it helps CONOPT and cannot cut off
+*   any point that defCost + the beta bounds already allow.
+    e.lo(rf,k)$c(rf,k)       = c(rf,k) - SUM(i, y(rf,i));
+    e.up(rf,k)$c(rf,k)       = c(rf,k);
+    e.fx(rf,k)$[NOT c(rf,k)] = 0;
+
 
     solve HPD_InputAllocation using nlp minimizing z;
 
 
-    report_cell(year,nuts0,nuts2,tf14,"diagnostics","modelStat","-")
+    report_cell(year,nuts0,nuts2,tf14,"diagnostics","modelStat","-")$nuts2_run(nuts2)
     = HPD_InputAllocation.modelStat;
 
-    report_cell(year,nuts0,nuts2,tf14,"diagnostics","solveStat","-")
+    report_cell(year,nuts0,nuts2,tf14,"diagnostics","solveStat","-")$nuts2_run(nuts2)
              = HPD_InputAllocation.solveStat;
 
-    report_cell(year,nuts0,nuts2,tf14,"diagnostics","objVal","-")
+    report_cell(year,nuts0,nuts2,tf14,"diagnostics","objVal","-")$nuts2_run(nuts2)
              = z.l;
 
-    report_cell(year,nuts0,nuts2,tf14,"diagnostics","zPrior","-")
+    report_cell(year,nuts0,nuts2,tf14,"diagnostics","zPrior","-")$nuts2_run(nuts2)
              = zPrior.l;
 
-    report_cell(year,nuts0,nuts2,tf14,"diagnostics","zFit","-")
+    report_cell(year,nuts0,nuts2,tf14,"diagnostics","zFit","-")$nuts2_run(nuts2)
              = zFit.l;
 
     report_cell(year,nuts0,nuts2,tf14,"diagnostics","okSolve","-")
              $(
+                 nuts2_run(nuts2)
+                 and
                  HPD_InputAllocation.solveStat = 1
                  and
                  (
@@ -340,18 +381,19 @@ LOOP{ year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf14),
 
 
 
-    report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)  = beta0_cur(k,i);
-    report_cell(year,nuts0,nuts2,tf14,"beta",k,i)  = beta.l(k,i);
+    report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)$nuts2_run(nuts2)  = beta0_cur(nuts2,k,i);
+    report_cell(year,nuts0,nuts2,tf14,"beta",k,i)$nuts2_run(nuts2)   = beta.l(nuts2,k,i);
 
-    report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) ) = beta.l(k,i);
+    report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) ) = SUM(nuts2$fn2(rf,nuts2), beta.l(nuts2,k,i));
 *and (sum(j, y(rf,j)*beta.l(k,j))) > 0
 
 *   Recommended robust correction after estimation using beta.l
 *and (sum(j, y(rf,j)*beta.l(k,j))
     report_farm(rf,"beta_corr","%RUN_YEAR%",k,i)$(actlvl(rf,i) > 0) =
-       beta.l(k,i) * c(rf,k) / (sum(j, y(rf,j)*beta.l(k,j)) + epsDiv);
+       SUM(nuts2$fn2(rf,nuts2), beta.l(nuts2,k,i)) * c(rf,k)
+       / ( sum(j, y(rf,j) * SUM(nuts2$fn2(rf,nuts2), beta.l(nuts2,k,j))) + epsDiv );
 
-    report_farm(rf,"unit_cost","%RUN_YEAR%",k,i)$[actlvl(rf,i) AND c(rf,k)]     = report_cell(year,nuts0,nuts2,tf14,"beta",k,i) * y(rf,i) / actlvl(rf,i);
+    report_farm(rf,"unit_cost","%RUN_YEAR%",k,i)$[actlvl(rf,i) AND c(rf,k)]     = SUM(nuts2$fn2(rf,nuts2), beta.l(nuts2,k,i)) * y(rf,i) / actlvl(rf,i);
 
 *   We correct so that always the unit_cost times the activity level over all activities equals the observed costs
     report_farm(rf,"unit_cost_corr","%RUN_YEAR%",k,i)$[actlvl(rf,i) AND c(rf,k) AND NOT SAMEAS(k,"VALUE_ADDED") AND [SUM{j,actlvl(rf,j)*report_farm(rf,"unit_cost","%RUN_YEAR%",k,j)}]]     =

@@ -184,13 +184,15 @@ MAP_FADN_TO_GLOBIOM_COSTS = tmp1[!is.na(GLOBIOM_COST) & !is.na(FADN_common_name)
 #' We will remove entries with too many crops (4 and more)
 
 
-#get the frms that were solved ok
+#get the farms that were solved ok. With the NUTS0-wide HPD (one solve per
+#nuts0 x year x tf14) a failed / non-converged solve marks *all* its farms
+#okSolve = 0, so we must keep only okSolve == 1.
 tmp1 = read_from_many_gdxs(
   symbol = "report_farm",
   gdxfile_patt = file.path(CONFIG$database_dir,  CONFIG$load_folder, "hpd", CONFIG$gdxfile_patt),
   custom_colnames = c("ID", "variable", "YEAR", "cost", "okSolve"),
   filters = list(variable = c("diagnostics"))
-)$DATA[,.(ID,YEAR)]
+)$DATA[value == 1, .(ID, YEAR)]
 
 
 #Load the corrected unit costs
