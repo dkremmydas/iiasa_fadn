@@ -459,6 +459,74 @@ EXCEL.list[["VALIDATION results NUTS0"]] <- list(
 
 
 
+## [CROP_COST_RATIOS] Relative ratios of costs across crops ----
+#' ------------------------------------------------------------------------------
+#' For each (NUTS0, cost category, year) and each unordered pair of crops, the ratio
+#' cost(crop_a) / cost(crop_b) in the estimation and in the benchmark, plus how far
+#' apart the two ratios are. Cost ratios are insensitive to a systematic level bias,
+#' so this isolates whether the *relative* cost structure across crops is right,
+#' independently of the absolute-level errors reported in [VALIDATION metrics].
+
+# one central value per (year, cost, crop, NUTS0) on each side.
+# estimate = CROPTECH "HI" and mean over the NUTS2 of the NUTS0.
+tmp1 <- rbindlist(use.names = TRUE, list(
+  GLOBIOM_COSTS[cost != "all costs" & CROPTECH == "HI" & YEAR %in% YEAR.sel,
+    .(source = "estimate", value = mean(cost_ha, na.rm = TRUE)),
+    by = .(YEAR, cost, crop = as.character(GLOBIOM_Species), NUTS0)],
+  VALIDATION_DATA[region_type == "NUTS0" & year_ifmcap %in% YEAR.sel,
+    .(source = "benchmark", value = mean(value, na.rm = TRUE)),
+    by = .(YEAR = year_ifmcap, cost = as.character(cost_ifmcap), crop = as.character(activity_ifmcap), NUTS0)]
+))
+tmp1 <- tmp1[is.finite(value) & value > 0]
+
+# unordered crop pairs within each (year, cost, NUTS0, source)
+tmp2 <- merge(
+  tmp1[, .(YEAR, cost, NUTS0, source, crop_a = crop, val_a = value)],
+  tmp1[, .(YEAR, cost, NUTS0, source, crop_b = crop, val_b = value)],
+  by = c("YEAR", "cost", "NUTS0", "source"), allow.cartesian = TRUE
+)[crop_a < crop_b, .(YEAR, cost, NUTS0, source, crop_a, crop_b, ratio = val_a / val_b)]
+
+# keep only pairs where BOTH the estimate and the benchmark ratio are defined
+CROP_COST_RATIOS <- dcast(
+  tmp2, YEAR + cost + NUTS0 + crop_a + crop_b ~ source, value.var = "ratio"
+)[!is.na(estimate) & !is.na(benchmark)]
+
+CROP_COST_RATIOS[, `:=`(
+  ratio_of_ratios   = estimate / benchmark,           # 1 = the estimated and benchmark ratios agree
+  abs_log_ratio_err = abs(log(estimate / benchmark))  # 0 = agree; 0.69 = out by a factor of 2
+)]
+
+
+EXCEL.list[["CROP_COST_RATIOS"]] <- list(
+
+  "Crop-pair cost ratios: estimate vs benchmark" =
+    CROP_COST_RATIOS[order(cost, crop_a, crop_b, NUTS0)],
+
+  "Summary by cost category" = CROP_COST_RATIOS[, .(
+    n_pairs                = .N,
+    median_estimate_ratio  = median(estimate, na.rm = TRUE),
+    median_benchmark_ratio = median(benchmark, na.rm = TRUE),
+    median_ratio_of_ratios = median(ratio_of_ratios, na.rm = TRUE),
+    median_abs_log_err     = median(abs_log_ratio_err, na.rm = TRUE),
+    share_within_1.5x      = mean(ratio_of_ratios > 1 / 1.5 & ratio_of_ratios < 1.5, na.rm = TRUE),
+    corr_log_ratio         = if (.N > 2 && uniqueN(estimate) > 1 && uniqueN(benchmark) > 1) cor(log(estimate), log(benchmark)) else NA_real_
+  ), by = cost][order(cost)],
+
+  "Summary by crop pair (pooled over NUTS0, cost)" = CROP_COST_RATIOS[, .(
+    n_obs                  = .N,
+    median_estimate_ratio  = median(estimate, na.rm = TRUE),
+    median_benchmark_ratio = median(benchmark, na.rm = TRUE),
+    median_abs_log_err     = median(abs_log_ratio_err, na.rm = TRUE)
+  ), by = .(crop_a, crop_b)][order(-n_obs)],
+
+  "Ratio of each crop's cost to Wheat" = CROP_COST_RATIOS[crop_b == "Whea",
+    .(cost, NUTS0, crop = crop_a, YEAR,
+      estimate_crop_over_Whea = estimate, benchmark_crop_over_Whea = benchmark,
+      ratio_of_ratios, abs_log_ratio_err)
+  ][order(cost, crop, NUTS0)]
+)
+
+
 # Save data ----
 #' ------------------------------------------------------------------------------
 
