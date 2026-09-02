@@ -1,6 +1,6 @@
 #' ------------------------------------------------------------------------------
 #'
-#' The purpose of this file is to cross-check the HPD cost estimations against two other,
+#' The purpose of this file is to cross-check the HPD cost estimations against other,
 #' independently produced cost estimates. This file compares the HPD estimates directly, not
 #' the GLOBIOM estimates derived from them. This is in contrast to `05_4_1`, which validates the
 #' GLOBIOM estimates against the external cost-allocation-paper benchmark, and `05_4_2`, which
@@ -8,9 +8,12 @@
 #'
 #' Details:
 #' - We compare the HPD cost estimation against each of these alternative sources:
-#' 1. The **CAPRI capreg** based cost estimates.
-#' 2. An **alternative cost estimation**, produced independently by Felicity using a different
+#' 1. An **alternative cost estimation**, produced independently by Felicity using a different
 #'    estimation method, to see how closely the two approaches agree.
+#' 2. The **cost-allocation-paper benchmark** data (also used in `05_4_1`).
+#' 3. A **strawman** allocation that splits each farm's costs in proportion to crop output value.
+#' 4. A **ChatGPT-compiled** set of per-crop mineral-fertiliser, seed and crop-protection
+#'    cost estimates (NUTS0-level, 2024 basis).
 #'
 #'
 #' Author: Dimitrios Kremmydas
@@ -67,14 +70,11 @@ CONFIG <- list(
   #The excel with the benchmark data
   benchmark_data_path = "%external_data_dir%\\validation_data_v2.xlsx",
 
-  # The GDXs with the CAPRI capreg results
-  capreg_gdx = "%external_data_dir%\\capri_data\\capreg2016\\Capreg_tseries\\*.gdx",
-
   # Felicity estimation results
   felicity_econometric_method_csv = "%external_data_dir%\\distribution_nuts2_costs_and_input_quantity_econometric_with_pure_observed_benchmark_with_year_Fel.csv",
 
-  # ChatGPT-compiled mineral-fertiliser cost estimates by NUTS0 x crop (2024 basis).
-  chatgpt_fertiliser_xlsx = "%external_data_dir%\\validation_chatgpt_mineral_fertiliser_costs_by_crop.xlsx",
+  # ChatGPT-compiled input-cost estimates (mineral fertiliser, seed, crop protection) by NUTS0 x crop (2024 basis).
+  chatgpt_costs_xlsx = "%external_data_dir%\\validation_chatgpt_costs_by_crop.xlsx",
 
   # The GLOBIOM estimations with the HPD method
   cost_results_rds = "GLOBIOM_COSTS.RDS",
@@ -145,8 +145,12 @@ CONFIG <- list(
     "Total six-input cost" = "All estimated costs"
   ),
 
-  # ChatGPT file: single cost column -> master category
-  map_chatgpt_cost_to_master = list("Mineral fertiliser" = "Fertilizers"),
+  # ChatGPT file cost column -> master category (3 cost columns)
+  map_chatgpt_cost_to_master = list(
+    "Mineral fertiliser cost" = "Fertilizers",
+    "Seed cost"               = "Seeds",
+    "Crop protection cost"    = "Crop protection"
+  ),
 
   # Master crop categories, used as the common vocabulary for comparing HPD and Felicity estimates.
   # This is just Felicity's own 6 crops (her csv only ever has these 6 values in `crop`).
@@ -228,7 +232,7 @@ CONFIG <- list(
   ),
 
   # Where to save a report file of this step
-  report_file = "validation/_report_5_4_3_against_capreg_and_felicity.xlsx",
+  report_file = "validation/_report_5_4_3_compare_all_methods.xlsx",
 
 
   #' The years we did allocation estimations. It should be the same as in the file 05_1_cost_allocation_prepare_data.R.
@@ -296,42 +300,6 @@ BENCHMARK_DATA <- merge(
   ),
   by = "activity"
 )
-
-
-## [CAPRI_DATA_TSERIES] ----
-#'------------------------------------------------------------------------------
-
-# message("Reading CAPRI t-series data")
-
-# library(gdxrrw)
-# igdx(CONFIG$gams_executable)
-
-# gdx_files <- Sys.glob(file.path(CONFIG$external_data_dir, "capri_data/capreg2016/Capreg_tseries/*.gdx"))
-# tmp1 = read_from_many_gdxs(
-#   symbol = "DATA",
-#   gdxfile_patt = gdx_files,
-#   custom_colnames = c("NUTS","COLS","ROWS","YEAR")
-#  )$DATA
-
-# tmp2 = merge(
-#   tmp1,
-#   data.table(
-#     openxlsx::read.xlsx(
-#       file.path(CONFIG$external_data_dir,"IFMCAP_CAPRI_mappings.xlsx"),
-#       "NUTS0"
-#     )
-#   )[,.(NUTS=CAPRI_NUTS0,NUTS0=IFMCAP_NUTS0)],
-#   by=c("NUTS"),all.x=T, allow.cartesian = T
-# )
-
-
-# tmp2[,YEAR.original:=copy(YEAR)]
-
-# tmp2[,YEAR:=as.integer(as.character(YEAR))]
-
-# CAPRI_DATA_TSERIES = copy(tmp2)
-
-
 
 
 ## [HPD_RESULTS] ----
@@ -457,31 +425,40 @@ FELICITY_DATA = merge(
 
 ## [CHATGPT_DATA] ----
 #' ------------------------------------------------------------------------------
-#' A ChatGPT-compiled set of mineral-fertiliser cost estimates (EUR/ha), one value per
-#' NUTS0 x crop, on a 2024 basis (see the file's Methodology sheet). Only one cost
-#' category (mineral fertiliser -> master "Fertilizers"); narrower than FADN IFERT_V
-#' (excludes lime, organic manure, spreading - closest to Felicity's NPK). NUTS0-level,
-#' so placed on a synthetic NUTS2 code "<NUTS0>00" exactly as BENCHMARK_DATA does. YEAR
-#' is forced to "2020" to line up with the other methods, though the underlying basis is 2024.
+#' A ChatGPT-compiled set of input-cost estimates (EUR/ha) - mineral fertiliser, seed and
+#' crop protection - one value per NUTS0 x crop, on a 2024 basis (see the file's Methodology
+#' sheet). The three cost columns map to masters "Fertilizers" / "Seeds" / "Crop protection";
+#' the fertiliser column is narrower than FADN IFERT_V (mineral only, excludes lime / organic
+#' manure / spreading - closest to Felicity's NPK). NUTS0-level, so placed on a synthetic
+#' NUTS2 code "<NUTS0>00" exactly as BENCHMARK_DATA does. YEAR is forced to "2020" to line
+#' up with the other methods, though the underlying basis is 2024.
 
 tmp1 = data.table(
-  openxlsx::read.xlsx(file.path(CONFIG$chatgpt_fertiliser_xlsx), sheet = "Estimates")
+  openxlsx::read.xlsx(file.path(CONFIG$chatgpt_costs_xlsx), sheet = "Estimates")
 )
-setnames(tmp1, 1:5, c("NUTS0", "CROP", "cost.ha", "YEAR.src", "source"))  # fixed 5-col table
+setnames(tmp1, 1:6, c("NUTS0", "CROP", "Mineral fertiliser cost", "Seed cost", "Crop protection cost", "YEAR.src"))
 
-tmp2 = merge(
-  tmp1[, .(NUTS0, CROP, cost.ha = as.numeric(cost.ha))],
-  data.table(
-    CROP     = names(CONFIG$map_chatgpt_crop_to_master),
-    crop.txt = unlist(CONFIG$map_chatgpt_crop_to_master)
-  ), by = "CROP"
+tmp2 = melt(
+  tmp1[, .(NUTS0, CROP, `Mineral fertiliser cost`, `Seed cost`, `Crop protection cost`)],
+  id.vars = c("NUTS0", "CROP"), variable.name = "chatgpt_cost", value.name = "cost.ha"
 )
+tmp2[, `:=`(cost.ha = as.numeric(cost.ha), chatgpt_cost = as.character(chatgpt_cost))]
 
-CHATGPT_DATA = tmp2[, .(
+tmp3 = merge(tmp2, data.table(
+  chatgpt_cost = names(CONFIG$map_chatgpt_cost_to_master),
+  input.txt    = unlist(CONFIG$map_chatgpt_cost_to_master)
+), by = "chatgpt_cost")
+
+tmp4 = merge(tmp3, data.table(
+  CROP     = names(CONFIG$map_chatgpt_crop_to_master),
+  crop.txt = unlist(CONFIG$map_chatgpt_crop_to_master)
+), by = "CROP")
+
+CHATGPT_DATA = tmp4[, .(
   YEAR      = "2020",
   NUTS2     = paste0(NUTS0, "00"),
   crop.txt,
-  input.txt = CONFIG$map_chatgpt_cost_to_master[["Mineral fertiliser"]],
+  input.txt = as.character(input.txt),
   cost.ha,
   quantile  = "q50"
 )]
@@ -494,7 +471,7 @@ CHATGPT_DATA = tmp2[, .(
 
 ## [ALL_METHODS_DATA] ----
 #' ------------------------------------------------------------------------------
-#' We will combine the GLOBIOM, CAPRI and Felicity data into a single data.table for easier comparison.
+#' We will combine the HPD, Felicity, strawman, benchmark and ChatGPT data into a single data.table for easier comparison.
 
 ALL_METHODS_DATA = rbindlist(use.names=T,list(
 
@@ -587,6 +564,95 @@ PLOT.list[["5_4_3_Distribution of cost per ha by method and input"]] = ggplot(tm
   theme_bw() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1), plot.background = element_rect(fill = "white", color = NA))
 
+
+# Ranges -----
+#' ------------------------------------------------------------------------------
+#' Compute the ranges of cost/ha. Better Q25 - Q75 range than min-max, because the latter is too sensitive to outliers.
+#' The Q25-Q75 range is also more robust to the fact that some methods have a few extreme outliers
+#'
+
+
+## [COST_RANGES] Q25-Q75 spread of cost/ha per method ----
+#' ------------------------------------------------------------------------------
+#' For each method, the Q25-Q75 spread of cost/ha across regions, at EU level (all NUTS2
+#' pooled) and at NUTS0 level (the country's NUTS2 pooled), per crop x input category.
+#' Note: the quantiles are taken over the per-NUTS2 central values carried in
+#' ALL_METHODS_DATA - for `hpd` and `felicity` that value is itself the NUTS2 q50 (median
+#' farm), so this is the spread of NUTS2 medians, NOT the farm-level cost distribution.
+#' Note: `benchmark` and `chatgpt` sit on a single synthetic NUTS2 per country, so their
+#' NUTS0-level range is a point (q25 == q75); their EU-level range (across countries) is real.
+
+tmp1 <- ALL_METHODS_DATA[quantile == "q50" & is.finite(cost.ha) & cost.ha > 0]
+
+tmp2 <- tmp1[, .(
+  region_type = "EU", NUTS0 = "EU", n = .N,
+  q25 = quantile(cost.ha, 0.25, na.rm = TRUE),
+  q50 = quantile(cost.ha, 0.50, na.rm = TRUE),
+  q75 = quantile(cost.ha, 0.75, na.rm = TRUE)
+), by = .(YEAR, method, crop.txt, input.txt)]
+
+tmp3 <- tmp1[, .(
+  region_type = "NUTS0", n = .N,
+  q25 = quantile(cost.ha, 0.25, na.rm = TRUE),
+  q50 = quantile(cost.ha, 0.50, na.rm = TRUE),
+  q75 = quantile(cost.ha, 0.75, na.rm = TRUE)
+), by = .(YEAR, method, NUTS0, crop.txt, input.txt)]
+
+COST_RANGES <- rbindlist(list(tmp2, tmp3), use.names = TRUE)
+COST_RANGES[, iqr := q75 - q25]
+setcolorder(COST_RANGES, c("region_type", "YEAR", "NUTS0", "method", "crop.txt", "input.txt", "n", "q25", "q50", "q75", "iqr"))
+
+
+## [RANGE_OVERLAP] Do method pairs' Q25-Q75 ranges overlap ----
+#' ------------------------------------------------------------------------------
+#' For every (region, crop, input) cell and every unordered method pair, whether the two
+#' Q25-Q75 ranges overlap (closed-interval test), and - when both methods have a genuine
+#' spread - what fraction of the tighter range is shared. `pct_ranges_overlapping` is a
+#' level-tolerant agreement check: two methods can disagree on the central value yet still
+#' have overlapping spreads. For `benchmark` / `chatgpt` at NUTS0 level the range is a
+#' point, so `overlaps` there just tests whether that single value falls inside the other
+#' method's within-country IQR (and `shared_cover` is undefined).
+
+tmp1 <- COST_RANGES[, .(region_type, YEAR, NUTS0, crop.txt, input.txt, method, n, q25, q75)]
+
+tmp2 <- merge(
+  tmp1[, .(region_type, YEAR, NUTS0, crop.txt, input.txt, m_a = method, n_a = n, a25 = q25, a75 = q75)],
+  tmp1[, .(region_type, YEAR, NUTS0, crop.txt, input.txt, m_b = method, n_b = n, b25 = q25, b75 = q75)],
+  by = c("region_type", "YEAR", "NUTS0", "crop.txt", "input.txt"), allow.cartesian = TRUE
+)[m_a < m_b]
+
+tmp2[, `:=`(
+  overlaps      = a25 <= b75 & b25 <= a75,
+  overlap_len   = pmax(0, pmin(a75, b75) - pmax(a25, b25)),
+  min_iqr       = pmin(a75 - a25, b75 - b25)
+)]
+tmp2[, shared_cover := fifelse(min_iqr > 0, overlap_len / min_iqr, NA_real_)]
+
+RANGE_OVERLAP <- tmp2[, .(
+  n_cells                = .N,
+  n_cells_both_spread    = sum(!is.na(shared_cover)),
+  pct_ranges_overlapping = round(100 * mean(overlaps), 1),
+  median_shared_cover    = round(median(shared_cover, na.rm = TRUE), 3)
+), by = .(region_type, input.txt, m_a, m_b)][order(region_type, input.txt, m_a, m_b)]
+
+
+EXCEL.list[["COST_RANGES"]] <- list(
+
+  "Q25-Q75 ranges - EU level" =
+    COST_RANGES[region_type == "EU"][order(input.txt, crop.txt, method)],
+
+  "Q25-Q75 ranges - per NUTS0" =
+    COST_RANGES[region_type == "NUTS0"][order(input.txt, crop.txt, NUTS0, method)],
+
+  "Range overlap by method pair x input" = RANGE_OVERLAP,
+
+  "Range overlap by method pair (pooled over inputs)" = tmp2[, .(
+    n_cells                = .N,
+    n_cells_both_spread    = sum(!is.na(shared_cover)),
+    pct_ranges_overlapping = round(100 * mean(overlaps), 1),
+    median_shared_cover    = round(median(shared_cover, na.rm = TRUE), 3)
+  ), by = .(region_type, m_a, m_b)][order(region_type, m_a, m_b)]
+)
 
 
 # Ratio comparison -----
