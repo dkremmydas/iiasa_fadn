@@ -73,6 +73,9 @@ CONFIG <- list(
   # Felicity estimation results
   felicity_econometric_method_csv = "%external_data_dir%\\distribution_nuts2_costs_and_input_quantity_econometric_with_pure_observed_benchmark_with_year_Fel.csv",
 
+  # ChatGPT-compiled mineral-fertiliser cost estimates by NUTS0 x crop (2024 basis).
+  chatgpt_fertiliser_xlsx = "%external_data_dir%\\validation_chatgpt_mineral_fertiliser_costs_by_crop.xlsx",
+
   # The GLOBIOM estimations with the HPD method
   cost_results_rds = "GLOBIOM_COSTS.RDS",
 
@@ -142,6 +145,9 @@ CONFIG <- list(
     "Total six-input cost" = "All estimated costs"
   ),
 
+  # ChatGPT file: single cost column -> master category
+  map_chatgpt_cost_to_master = list("Mineral fertiliser" = "Fertilizers"),
+
   # Master crop categories, used as the common vocabulary for comparing HPD and Felicity estimates.
   # This is just Felicity's own 6 crops (her csv only ever has these 6 values in `crop`).
   master_crop_categories = c(
@@ -210,6 +216,15 @@ CONFIG <- list(
     "Potato"     = "Potato",
     "Sugar beet" = "Sugar beet",
     "Wheat"      = "Wheat"
+  ),
+
+  # ChatGPT crop label -> master crop category
+  map_chatgpt_crop_to_master = list(
+    "Potatoes"     = "Potato",
+    "Grain maize"  = "Maize",
+    "Common wheat" = "Wheat",
+    "Barley"       = "Barley",
+    "Rapeseed"     = "Oilseeds"
   ),
 
   # Where to save a report file of this step
@@ -440,6 +455,38 @@ FELICITY_DATA = merge(
 )[,.(YEAR , NUTS2, crop.txt, input.txt, cost.ha , quantile )]
 
 
+## [CHATGPT_DATA] ----
+#' ------------------------------------------------------------------------------
+#' A ChatGPT-compiled set of mineral-fertiliser cost estimates (EUR/ha), one value per
+#' NUTS0 x crop, on a 2024 basis (see the file's Methodology sheet). Only one cost
+#' category (mineral fertiliser -> master "Fertilizers"); narrower than FADN IFERT_V
+#' (excludes lime, organic manure, spreading - closest to Felicity's NPK). NUTS0-level,
+#' so placed on a synthetic NUTS2 code "<NUTS0>00" exactly as BENCHMARK_DATA does. YEAR
+#' is forced to "2020" to line up with the other methods, though the underlying basis is 2024.
+
+tmp1 = data.table(
+  openxlsx::read.xlsx(file.path(CONFIG$chatgpt_fertiliser_xlsx), sheet = "Estimates")
+)
+setnames(tmp1, 1:5, c("NUTS0", "CROP", "cost.ha", "YEAR.src", "source"))  # fixed 5-col table
+
+tmp2 = merge(
+  tmp1[, .(NUTS0, CROP, cost.ha = as.numeric(cost.ha))],
+  data.table(
+    CROP     = names(CONFIG$map_chatgpt_crop_to_master),
+    crop.txt = unlist(CONFIG$map_chatgpt_crop_to_master)
+  ), by = "CROP"
+)
+
+CHATGPT_DATA = tmp2[, .(
+  YEAR      = "2020",
+  NUTS2     = paste0(NUTS0, "00"),
+  crop.txt,
+  input.txt = CONFIG$map_chatgpt_cost_to_master[["Mineral fertiliser"]],
+  cost.ha,
+  quantile  = "q50"
+)]
+
+
 # Direct comparison -----
 #' ------------------------------------------------------------------------------
 
@@ -461,7 +508,10 @@ ALL_METHODS_DATA = rbindlist(use.names=T,list(
   STRAWMAN_COST_outval[,.(method="outval.share", cost.ha=mean( cost.ha)),by=.(NUTS2, YEAR, crop.txt, input.txt,quantile)],
 
   #Benchmark data
-  BENCHMARK_DATA[,.(method="benchmark", quantile="q50",YEAR="2020",cost.ha=mean( value)),by=.(NUTS2=nuts2, crop.txt, input.txt)]
+  BENCHMARK_DATA[,.(method="benchmark", quantile="q50",YEAR="2020",cost.ha=mean( value)),by=.(NUTS2=nuts2, crop.txt, input.txt)],
+
+  #ChatGPT mineral-fertiliser estimates (NUTS0-level, 2024 basis, labelled 2020)
+  CHATGPT_DATA[,.(method="chatgpt", cost.ha=mean(cost.ha)),by=.(NUTS2, YEAR, crop.txt, input.txt, quantile)]
 
 ))
 
@@ -486,7 +536,7 @@ EXCEL.list[["COMPARISON"]] = list(
 #' Visual comparison of the three cost-estimation methods (hpd, felicity, outval.share)
 #' for YEAR 2020, q50.
 
-method_colors = c(hpd = "#2166ac", felicity = "#b2182b", outval.share = "#1a9850")
+method_colors = c(hpd = "#2166ac", felicity = "#b2182b", outval.share = "#1a9850", chatgpt = "#762a83")
 
 tmp1 = ALL_METHODS_DATA[YEAR == 2020 & quantile == "q50"]
 
@@ -504,7 +554,7 @@ PLOT.list[["5_4_3_EU level - cost per ha by crop and input"]] = ggplot(tmp2, aes
 # Pairwise agreement: hpd vs each of the other methods, one point per NUTS2 x crop x input
 tmp3 = dcast(tmp1, NUTS2 + crop.txt + input.txt ~ method, value.var = "cost.ha")
 
-for (other_method in c("felicity", "outval.share")) {
+for (other_method in c("felicity", "outval.share", "chatgpt")) {
 
   tmp4 = tmp3[!is.na(hpd) & !is.na(get(other_method))]
 
@@ -577,7 +627,7 @@ CROP_COST_RATIOS <- dcast(
 tmp3 <- melt(
   CROP_COST_RATIOS,
   id.vars       = c("YEAR", "NUTS0", "NUTS2", "input.txt", "crop.txt", "benchmark"),
-  measure.vars  = intersect(c("hpd", "felicity", "outval.share"), names(CROP_COST_RATIOS)),
+  measure.vars  = intersect(c("hpd", "felicity", "outval.share", "chatgpt"), names(CROP_COST_RATIOS)),
   variable.name = "method", value.name = "ratio"
 )[is.finite(ratio) & is.finite(benchmark) & ratio > 0 & benchmark > 0]
 tmp3[, `:=`(
