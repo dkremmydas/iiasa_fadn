@@ -162,6 +162,14 @@ TABLE_AB <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB
 
 MAP_FADN_TO_GLOBIOM_COSTS = tmp1[!is.na(GLOBIOM_COST) & !is.na(FADN_common_name),.(FADN_COST=FADN_common_name,GLOBIOM_COST)]
 
+# 05_1 emits LABOR_VALUE (paid labour) instead of IWGSS_V; the sheet only maps
+# IWGSS_V, so add LABOR_VALUE -> Labor explicitly or all labour cost is dropped
+# from the GLOBIOM domain.
+MAP_FADN_TO_GLOBIOM_COSTS = unique(rbindlist(use.names = TRUE, list(
+  MAP_FADN_TO_GLOBIOM_COSTS,
+  data.table(FADN_COST = "LABOR_VALUE", GLOBIOM_COST = "Labor")
+)))
+
 
 # ## [GLOBAL_AGRICOST_PRICES] ----
 # #' ------------------------------------------------------------------------------

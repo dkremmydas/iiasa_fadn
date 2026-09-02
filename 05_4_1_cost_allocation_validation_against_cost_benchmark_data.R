@@ -73,7 +73,7 @@ CONFIG <- list(
   # Validation data path
   validation_path = "%external_data_dir%\\validation_data_v2.xlsx",
 
-  cost_results_rds = "GLOBIOM_COSTS.RDS",
+  cost_results_rds = "GLOBIOM_COSTS_FINAL.RDS",
 
 
   # Where to save a report file of this step
@@ -93,13 +93,14 @@ CONFIG <- list(
   ),
 
   #' Map of the costs in the estimations to the costs in the validation data.
-  #' Name of the list is the cost in ifmcap estimation data (cost column) and the value is the cost(s) in the validation data (cost column).
+  #' Name of the list is the cost in the GLOBIOM_COSTS_FINAL `cost` column (the
+  #' GLOBIOM_COST vocabulary) and the value is the cost item(s) in the validation data.
   costs_map = list(
-    "ISED_V" = c("var_costs_seeds_and_planting_stock", "aggr_cost_seed"),
-    "IPROT_V" = c("var_costs_pesticides", "var cost plant protection", "aggr_cost_plant_protection"),
-    "LABOR_VALUE" = c("var cost labor", "aggr_cost_personnel"),
-    "IFERT_V" = c("var cost fertilizer", "var_costs_fertilisers", "aggr_cost_fertilizer"),
-    "ICRPOTH_V" = c("var_costs_others", "var cost other", "aggr_cost_other")
+    "Seeds"           = c("var_costs_seeds_and_planting_stock", "aggr_cost_seed"),
+    "Crop protection" = c("var_costs_pesticides", "var cost plant protection", "aggr_cost_plant_protection"),
+    "Labor"           = c("var cost labor", "aggr_cost_personnel"),
+    "Fertilizers"     = c("var cost fertilizer", "var_costs_fertilisers", "aggr_cost_fertilizer"),
+    "Other crop"      = c("var_costs_others", "var cost other", "aggr_cost_other")
   ),
 
   #' Map of the nuts codes of the estimations to the nuts codes in the validation data.
@@ -129,15 +130,14 @@ CONFIG <- list(
 
   ),
   cost_text = list(
-    "ISED_V" = "Seed and planting stock",
-    "IPROT_V" = "Pesticides",
-    "LABOR_VALUE" = "Labor",
-    "IFERT_V" = "Fertilizer",
-    "ICRPOTH_V" = "Other costs",
-    "ICNTR_V" = "Contract work",
-    "IHFULS_V" = "Fuel and lubricants",
-    "IWATR_V" = "Water",
-    "LABOR_VALUE" = "Labor"
+    "Seeds"           = "Seed and planting stock",
+    "Crop protection" = "Pesticides",
+    "Labor"           = "Labor",
+    "Fertilizers"     = "Fertilizer",
+    "Other crop"      = "Other crop costs",
+    "Machinery"       = "Machinery and contract work",
+    "Energy"          = "Fuel and energy",
+    "Water"           = "Water"
   )
 )
 
