@@ -145,11 +145,16 @@ CONFIG <- list(
     "Total six-input cost" = "All estimated costs"
   ),
 
-  # ChatGPT file cost column -> master category (3 cost columns)
+  # ChatGPT file cost column -> master category.
+  # "Total variable cost" is purchased inputs + variable machinery/contract work + fuel +
+  # insurance + drying + transport + storage + interest; it EXCLUDES land, fixed overheads,
+  # depreciation and unpaid labour - so it is a partial total, comparable to felicity's
+  # "Total six-input cost" rather than to a full FADN cost.
   map_chatgpt_cost_to_master = list(
     "Mineral fertiliser cost" = "Fertilizers",
     "Seed cost"               = "Seeds",
-    "Crop protection cost"    = "Crop protection"
+    "Crop protection cost"    = "Crop protection",
+    "Total variable cost"     = "All estimated costs"
   ),
 
   # Master crop categories, used as the common vocabulary for comparing HPD and Felicity estimates.
@@ -425,21 +430,23 @@ FELICITY_DATA = merge(
 
 ## [CHATGPT_DATA] ----
 #' ------------------------------------------------------------------------------
-#' A ChatGPT-compiled set of input-cost estimates (EUR/ha) - mineral fertiliser, seed and
-#' crop protection - one value per NUTS0 x crop, on a 2024 basis (see the file's Methodology
-#' sheet). The three cost columns map to masters "Fertilizers" / "Seeds" / "Crop protection";
-#' the fertiliser column is narrower than FADN IFERT_V (mineral only, excludes lime / organic
-#' manure / spreading - closest to Felicity's NPK). NUTS0-level, so placed on a synthetic
+#' A ChatGPT-compiled set of input-cost estimates (EUR/ha) - mineral fertiliser, seed,
+#' crop protection and a partial total - one value per NUTS0 x crop, on a 2024 basis (see
+#' the file's Methodology sheet). The four cost columns map to masters "Fertilizers" /
+#' "Seeds" / "Crop protection" / "All estimated costs"; the fertiliser column is narrower
+#' than FADN IFERT_V (mineral only, excludes lime / organic manure / spreading - closest to
+#' Felicity's NPK), and the total is variable costs only (no fixed overheads / depreciation /
+#' unpaid labour - see map_chatgpt_cost_to_master). NUTS0-level, so placed on a synthetic
 #' NUTS2 code "<NUTS0>00" exactly as BENCHMARK_DATA does. YEAR is forced to "2020" to line
 #' up with the other methods, though the underlying basis is 2024.
 
 tmp1 = data.table(
   openxlsx::read.xlsx(file.path(CONFIG$chatgpt_costs_xlsx), sheet = "Estimates")
 )
-setnames(tmp1, 1:6, c("NUTS0", "CROP", "Mineral fertiliser cost", "Seed cost", "Crop protection cost", "YEAR.src"))
+setnames(tmp1, 1:7, c("NUTS0", "CROP", "Mineral fertiliser cost", "Seed cost", "Crop protection cost", "Total variable cost", "YEAR.src"))
 
 tmp2 = melt(
-  tmp1[, .(NUTS0, CROP, `Mineral fertiliser cost`, `Seed cost`, `Crop protection cost`)],
+  tmp1[, .(NUTS0, CROP, `Mineral fertiliser cost`, `Seed cost`, `Crop protection cost`, `Total variable cost`)],
   id.vars = c("NUTS0", "CROP"), variable.name = "chatgpt_cost", value.name = "cost.ha"
 )
 tmp2[, `:=`(cost.ha = as.numeric(cost.ha), chatgpt_cost = as.character(chatgpt_cost))]
@@ -487,7 +494,7 @@ ALL_METHODS_DATA = rbindlist(use.names=T,list(
   #Benchmark data
   BENCHMARK_DATA[,.(method="benchmark", quantile="q50",YEAR="2020",cost.ha=mean( value)),by=.(NUTS2=nuts2, crop.txt, input.txt)],
 
-  #ChatGPT mineral-fertiliser estimates (NUTS0-level, 2024 basis, labelled 2020)
+  #ChatGPT crop-budget estimates - fertiliser/seed/protection + partial total (NUTS0-level, 2024 basis, labelled 2020)
   CHATGPT_DATA[,.(method="chatgpt", cost.ha=mean(cost.ha)),by=.(NUTS2, YEAR, crop.txt, input.txt, quantile)]
 
 ))
