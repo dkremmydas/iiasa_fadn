@@ -65,84 +65,53 @@ CONFIG <- list(
   costs_groups = list(
     costs_crop_spec = c("IPROT_V", "ICRPOTH_V", "IFERT_V", "ISED_V"),
     costs_lvst_spec = c("ILOTH_VET_V", "ILVOTH_V", "IVET_V", "IPLTRFEDFPR_V", "IPIGFEDFPR_V", "ILVFEDFPR_V", "IPLTRFEDPUR_V", "IPIGFEDPUR_V", "IGRFEDCRSPUR_V", "IGRFEDCNCTRPUR_V"),
-    costs_to_allocate = c("ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE"),
-    overheads = c("IINSOTH_V", "IINT_V", "IOTHINS_AGR_V", "IOVHSOTH_V", "ITAX_V", "IUPKPLND_V", "IUPKP_V")
+    costs_to_allocate = c("IOVHSOTH_V","IINS_V","IINSOTH_V","ICNTR_V", "IFULS_V", "IELE_V", "IHFULS_V", "IWATR_V", "LABOR_VALUE","ICAR_V"),
+    overheads = c( "IINT_V", "IOTHINS_AGR_V",  "ITAX_V", "IUPKPLND_V", "IUPKP_V")
   ),  #we do not use: "ILNDRNT_V", "ILNDTAX_V", "INUSE_Q", "IKUSE_Q", , "IOGAOTH_V", "IPUSE_Q", "IWGSS_V", "WAGE_PER_HOUR", "IRNT_V"
 
   #The farm types to include on the estimations
   tf14.to.include = c(15,16),
 
-  # Each cost corresponds to some crops. For example seeds correspond to all crops except permanent crops
-  costs_to_crops = list(
-    "ICNTR_V" = c(
-      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "IELE_V" = c(
-      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "IFULS_V" = c(
-      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "LABOR_VALUE" = c(
-      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "ICRPOTH_V" = c(
-      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "IFERT_V" = c(
-      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "IPROT_V" = c(
-      "CAPL", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "IWATR_V" = c(
-      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
+  # Master list of all crop activities. Used to invert `costs_to_crops_excluded`
+  # (relevant crops for a cost = crops_all minus its excluded vector).
+  crops_all = c(
+    "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT",
+    "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP", "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT",
+    "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF",
+    "CWHTC", "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH",
+    "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL", "COLV", "COLVOIL",
+    "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG", "CFLND", "CRG", "CGRSXRG"
+  ),
+
+  # For each cost category, the crops that are NOT relevant to that cost; every
+  # other crop in `crops_all` is treated as relevant. A cost category that is
+  # absent from this list is relevant to ALL crops. This is the inverse of the
+  # former `costs_to_crops` list, which enumerated the relevant crops instead.
+  costs_to_crops_excluded = list(
+    # Standard crop / overhead costs: exclude only non-productive land and rough grazing.
+    # Covers costs_groups$costs_crop_spec and costs_groups$costs_to_allocate
+    # (except ISED_V, handled below).
+    "IPROT_V"     = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "ICRPOTH_V"   = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IFERT_V"     = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IOVHSOTH_V"  = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IINS_V"      = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IINSOTH_V"   = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "ICNTR_V"     = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IFULS_V"     = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IELE_V"      = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IHFULS_V"    = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "IWATR_V"     = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "LABOR_VALUE" = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+    "ICAR_V"      = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG"),
+
+    # Seeds: on top of the above, also exclude permanent crops, nurseries and berries
     "ISED_V" = c(
-      "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "COAT", "CPEA", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CRICE",
-      "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    #       "CNUT",,"CCITRFRUT","CFRUTTRPL"
-    #       "CAPL","CBERRY","CNURS","CPEACH","CPEAR","CWINE","CGRPTAB",
-    #        "COLV","COLVOIL",
-    "IHFULS_V" = c(
-      "CAPL",  "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", 
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG"
-    ), # remove "CGRSTMP","CFLND","CRG","CGRSXRG","CARALNDSED","CARAOTH"
-    "VALUE_ADDED" = c(
-      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CBRL", "CCEROTH", "CCRPOILOTH", "CFLAX", "CFLWOUT", "CFODMZ", "CFODOTH", "CFODRTBR", "CGRSTMP",
-      "CHEMP", "CLEG", "CMEDIC", "CMZ", "CNURS", "COAT", "CPEA", "CPEACH", "CPEAR", "CPOT", "CRAPE", "CRYE", "CSNFL", "CSOYA", "CSUGBT", "CVEGMG", "CVEGOF", "CWHTC",
-      "CWHTD", "CWINE", "CCRPINDOTH", "CCRPPROTOTH", "CFLWUG", "CGRPTAB", "CHOP", "CMUSH", "CTOBAC", "CCOTN", "CLINSED", "CLNTL", "CNUT", "CRICE", "CCITRFRUT", "CFRUTTRPL",
-      "COLV", "COLVOIL", "CRAISIN", "CFIBOTH", "CSUGCN", "CVEGUG", "CFLND", "CRG", "CGRSXRG"
-    ) # all activities
+      "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CGRSTMP", "CNURS", "CPEACH", "CPEAR", "CWINE",
+      "CGRPTAB", "CNUT", "CCITRFRUT", "CFRUTTRPL", "COLV", "COLVOIL", "CFLND", "CRG", "CGRSXRG"
+    )
+
+    # VALUE_ADDED: relevant to all crops -> intentionally omitted
   ),
 
   # The years we are going to make input allocation estimations
@@ -226,6 +195,10 @@ for (y in names(CONFIG$years)) {
     ), by = .(ID, CROP)]
   ))
 }
+
+# warn (do not stop) if the master crop list is missing any CROP code present in the data
+tmp2 <- setdiff(unique(TABLE_I$CROP), CONFIG$crops_all)
+if (length(tmp2) > 0) warning("CROP codes in TABLE_I missing from CONFIG$crops_all: ", paste(tmp2, collapse = ", "))
 
 
 ## [TABLE_SE] ----
@@ -572,23 +545,43 @@ EXCEL.list[["CROP LVST ALLOCATION bench"]][["Cost per unit compared to benchmark
 #' ------------------------------------------------------------------------------
 
 
+
+### [FARM_ΤΟ] ----
+#' ------------------------------------------------------------------------------
+#' Farm TO depends on the cost category we are referring
+#'
+
+tmp1 <- list()
+
+# only the cost categories that RHO_DATA will actually use (see [RHO_DATA] block)
+tmp2 <- c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate, "VALUE_ADDED")
+
+for (cost in tmp2) {
+  # relevant crops = all crops minus the ones declared not relevant to this cost
+  # (a cost absent from costs_to_crops_excluded is relevant to every crop)
+  tmp1[[cost]] <- TABLE_I[
+    CROP %in% setdiff(CONFIG$crops_all, CONFIG$costs_to_crops_excluded[[cost]]),
+    .(TO = sum(TO)), by = .(ID, YEAR)
+  ][, cost_category := cost]
+}
+
+FARM_TO <- merge(
+  rbindlist(tmp1), 
+  TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID)]
+)
+
+
+
+
 ### [FARM_COSTS] ----
 ### [FARMS_VALUE_ADDED_NEGATIVE] ----
 #' ------------------------------------------------------------------------------
 #' Farm COSTS
 #' We will also add VALUE_ADDED here as an artificial input_Category
 
-# tmp1 <- TABLE_H_med[
-#   cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate),
-#   .(ID, YEAR, cost_category, cost = value.crop)
-# ]
-# We will use the TABLE_H with all costs, as we observe that the VALUE_ADDED was too high when using the subset of costs.
-tmp1 <- TABLE_H[
-  !cost_category %in% c(
-    "WAGE_PER_HOUR", "IWGSS_V", "INUSE_Q", "IKUSE_Q", "ISEDFPR_V", "ISEDPUR_V",
-    "IOGAOTH_V", "IMEATPRS_V", "IGOATDAIRPRS_V", "ISHEPDAIRPRS_V", "IBUFDAIRPRS_V", "ICOWDAIRPRS_V", "ICRP_V",
-    "IFRST_V", "ILNDTAX_V", "ITAX_V"
-  ),
+# Total cost = the crop-specific and costs-to-allocate categories declared in CONFIG$costs_groups
+tmp1 <- TABLE_H_med[
+  cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate),
   .(ID, YEAR, cost_category, cost = value)
 ]
 
@@ -596,7 +589,7 @@ tmp1 <- TABLE_H[
 # Find value added
 tmp2 <- merge(
   tmp1[, .(TC = sum(cost)), by = .(YEAR, ID)],
-  TABLE_I[, .(TO = sum(TO)), by = .(YEAR, ID)],
+  unique(FARM_TO[,.(ID,YEAR,TO)]),
   by = c("ID", "YEAR")
 )[, VALUE_ADDED := TO - TC]
 
@@ -616,6 +609,32 @@ tmp3 <- rbindlist(use.names = T, list(
   TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID)]
 )
 
+
+# Distribution of the farm-level cost and of the relevant total output (TO),
+# per cost category and year (N, mean, sd, min, quantiles, max)
+EXCEL.list[["FARMS_COSTS"]] <- list(
+
+  "Cost per farm, by cost category" = FARM_COSTS[, as.list(c(
+    N.farms = .N,
+    mean = mean(cost, na.rm = TRUE),
+    sd = sd(cost, na.rm = TRUE),
+    quantile(cost, c(0, 0.05, 0.25, 0.5, 0.75, 0.95, 1), na.rm = TRUE)
+  )), by = .(YEAR, cost_category)][order(YEAR, cost_category)],
+
+  "TO per farm, by cost category" = FARM_TO[, as.list(c(
+    N.farms = .N,
+    mean = mean(TO, na.rm = TRUE),
+    sd = sd(TO, na.rm = TRUE),
+    quantile(TO, c(0, 0.05, 0.25, 0.5, 0.75, 0.95, 1), na.rm = TRUE)
+  )), by = .(YEAR, cost_category)][order(YEAR, cost_category)],
+
+  "Total farm TO (all crops, = the VALUE_ADDED row)" = FARM_TO[cost_category == "VALUE_ADDED", as.list(c(
+    N.farms = .N,
+    mean = mean(TO, na.rm = TRUE),
+    sd = sd(TO, na.rm = TRUE),
+    quantile(TO, c(0, 0.05, 0.25, 0.5, 0.75, 0.95, 1), na.rm = TRUE)
+  )), by = YEAR][order(YEAR)]
+)
 
 # Statistics on how many farms have a negative value added, for the whole of Europe and per NUTS0
 EXCEL.list[["FARMS_VALUE_ADDED_NEGATIVE"]] <- list(
@@ -651,24 +670,6 @@ EXCEL.list[["FARMS_VALUE_ADDED_NEGATIVE"]] <- list(
 )
 
 
-
-
-
-### [FARM_ΤΟ] ----
-#' ------------------------------------------------------------------------------
-#' Farm TO depends on the cost category we are referring
-#'
-
-tmp1 <- list()
-
-for (cost in unique(FARM_COSTS$cost_category)) {
-  tmp1[[cost]] <- TABLE_I[CROP %in% CONFIG$costs_to_crops[[cost]], .(TO = sum(TO)), by = .(ID, YEAR)][, cost_category := cost]
-}
-
-FARM_TO <- merge(
-  rbindlist(tmp1), 
-  TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID)]
-)
 
 
 
@@ -710,11 +711,11 @@ tmp3 <- merge(
   allow.cartesian = T
 )
 
-#Remove crops that are not relevant to the costs
-tmp4 = merge(
+#Drop the crop x cost combinations declared not relevant (a cost absent from
+#costs_to_crops_excluded keeps all its crops)
+tmp4 = anti_join_dt(
   tmp3,
-  list_flat_to_DT(CONFIG$costs_to_crops,c("CROP","cost_category")),
-  by=c("CROP","cost_category")
+  list_flat_to_DT(CONFIG$costs_to_crops_excluded, c("CROP", "cost_category"))
 )
 
 
@@ -804,13 +805,8 @@ tmp3 <- merge(
   THETA_PRIOR[, .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category, theta_prior = weighted.mean)],
   by = c("YEAR", "NUTS0", "NUTS2", "TF14", "CROP", "cost_category")
 )
-
-#Remove crops that are not relevant to the costs
-tmp3 = merge(
-  tmp3,
-  list_flat_to_DT(CONFIG$costs_to_crops,c("CROP","cost_category")),
-  by=c("CROP","cost_category")
-)
+# the inner merge with THETA_PRIOR above already restricts tmp3 to the relevant
+# crop x cost combinations, so no further costs_to_crops_excluded filter is needed here
 
 
 # estimate the sd
@@ -1063,7 +1059,10 @@ GDX.list[["y"]] <- list(
 GDX.list[["c"]] <- list(
   domains = c("year", "f", "k"),
   ts = paste0("observed farm-level cost for input category k"),
-  data = FARM_COSTS[, .(YEAR, ID, cost_category, cost)]
+  data = FARM_COSTS[
+    cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate, "VALUE_ADDED"),
+    .(YEAR, ID, cost_category, cost)
+  ]
 )
 
 

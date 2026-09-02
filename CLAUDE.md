@@ -78,7 +78,17 @@ Each script defines its own `CONFIG` list at the top. When running standalone, o
    CLEANED_DATA = tmp1[VALUE > 0]
    ```
 
-3. **Temporary variables** — use `tmp1`, `tmp2`, … inside blocks; they get overwritten in later blocks.
+3. **Temporary variables** — use `tmp1`, `tmp2`, … inside blocks.
+   - **Within a single task block, always increment: never overwrite a `tmp`.** Each
+     intermediate step gets the next number (`tmp1` → `tmp2` → `tmp3` …), even a
+     one-off check or a throwaway value. If a block already uses `tmp1`, the next
+     line that needs a temp uses `tmp2`.
+   - Across blocks the counter resets: every task block starts again from `tmp1`,
+     and earlier blocks' `tmp` variables are expected to be overwritten. The counter
+     never keeps climbing across blocks (no `tmp12`, `tmp13`, … in the 5th block) —
+     if you see that, renumber the block back to `tmp1`.
+   - Loop-body temporaries follow the same rule and may be reassigned each iteration;
+     loop counters and small named lookups keep meaningful names (`i`, `crop_i`, `combos`).
 
 4. **Script structure** (in order):
    - Header (purpose, author)

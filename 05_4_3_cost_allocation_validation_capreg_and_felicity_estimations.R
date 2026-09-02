@@ -76,61 +76,69 @@ CONFIG <- list(
   # The GLOBIOM estimations with the HPD method
   cost_results_rds = "GLOBIOM_COSTS.RDS",
 
-  # Master cost categories, used as the common vocabulary for comparing GLOBIOM and Felicity estimates
+  # Master cost categories, used as the common vocabulary for comparing GLOBIOM and Felicity estimates.
+  # This is the GLOBIOM_COST vocabulary of the FADN_GLOBIOM_mappings.xlsx "input_costs_FADN_to_GLOBIOM" sheet.
   master_cost_categories = c(
     "Seeds",
-    "Mineral fertilizer",
-    "Plant protection",
-    "Fuel",
-    "Heating fuel and lubricants",
-    "Labour",
-    "Machinery depreciation",
-    "Contract work",
-    "Electricity",
+    "Fertilizers",
+    "Crop protection",
+    "Energy",
+    "Labor",
+    "Machinery",
     "Water",
-    "Other costs",
-    "Total cost"
+    "Other crop",
+    "Other overheads",
+    "All estimated costs"
   ),
 
 # Benchmark cost category -> master category
   map_benchmark_cost_to_master = list(
     "var_costs_seeds_and_planting_stock" = "Seeds",
     "aggr_cost_seed"                     = "Seeds",
-    "var_costs_pesticides"               = "Plant protection",
-    "var cost plant protection"          = "Plant protection",
-    "aggr_cost_plant_protection"         = "Plant protection",
-    "var cost labor"                     = "Labour",
-    "aggr_cost_personnel"                = "Labour",
-    "var cost fertilizer"                = "Mineral fertilizer",
-    "var_costs_fertilisers"              = "Mineral fertilizer",
-    "aggr_cost_fertilizer"               = "Mineral fertilizer",
-    "var_costs_others"                   = "Other crop costs",
-    "var cost other"                     = "Other crop costs",
-    "aggr_cost_other"                    = "Other crop costs"
+    "var_costs_pesticides"               = "Crop protection",
+    "var cost plant protection"          = "Crop protection",
+    "aggr_cost_plant_protection"         = "Crop protection",
+    "var cost labor"                     = "Labor",
+    "aggr_cost_personnel"                = "Labor",
+    "var cost fertilizer"                = "Fertilizers",
+    "var_costs_fertilisers"              = "Fertilizers",
+    "aggr_cost_fertilizer"               = "Fertilizers",
+    "var_costs_others"                   = "Other crop",
+    "var cost other"                     = "Other crop",
+    "aggr_cost_other"                    = "Other crop"
   ),
 
-  # FADN cost category -> master category
+  # FADN cost category -> master category.
+  # Transcribed from the FADN_GLOBIOM_mappings.xlsx "input_costs_FADN_to_GLOBIOM" sheet
+  # (FADN_common_name -> GLOBIOM_COST). LABOR_VALUE reuses IWGSS_V's target ("Labor")
+  # because 05_1 emits LABOR_VALUE in place of IWGSS_V.
   map_fadn_cost_to_master = list(
-    "ISED_V"    = "Seeds",
-    "IFERT_V"   = "Mineral fertilizer",
-    "IPROT_V"   = "Plant protection",
-    "IFULS_V"   = "Fuel",
-    "IHFULS_V"  = "Heating fuel and lubricants",
-    "ICNTR_V"   = "Contract work",
-    "IELE_V"    = "Electricity",
-    "IWATR_V"   = "Water",
-    "LABOR_VALUE" = "Labour",
-    "ICRPOTH_V" = "Other crop costs",
-    "all costs" = "All estimated costs"
+    "ISED_V"      = "Seeds",
+    "IFERT_V"     = "Fertilizers",
+    "IPROT_V"     = "Crop protection",
+    "ICRPOTH_V"   = "Other crop",
+    "IFULS_V"     = "Energy",
+    "IHFULS_V"    = "Energy",
+    "IELE_V"      = "Energy",
+    "IWATR_V"     = "Water",
+    "ICNTR_V"     = "Machinery",
+    "IUPKP_V"     = "Machinery",
+    "ICAR_V"      = "Machinery",
+    "IINSOTH_V"   = "Machinery",
+    "IINS_V"      = "Other overheads",
+    "IOVHSOTH_V"  = "Other overheads",
+    #"IWGSS_V"     = "Labor",
+    "LABOR_VALUE" = "Labor",
+    "all costs"   = "All estimated costs"
   ),
 
   # Felicity cost category -> master category
   map_felicity_cost_to_master = list(
-    "NPK"                  = "Mineral fertilizer", #We will manually sum N+PK
-    "Protection"           = "Plant protection",
-    "Fuel"                 = "Fuel",
-    "Labour"               = "Labour",
-    "Machinery"            = "Machinery depreciation",
+    "NPK"                  = "Fertilizers", #We will manually sum N+PK
+    "Protection"           = "Crop protection",
+    "Fuel"                 = "Energy",
+    "Labour"               = "Labor",
+    "Machinery"            = "Machinery",
     "Total six-input cost" = "All estimated costs"
   ),
 
@@ -315,6 +323,7 @@ BENCHMARK_DATA <- merge(
 
 tmp1 = readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "HPD_FARM_COST_RESULTS.RDS"))
 
+# map FADN cost category -> master category (input.txt)
 tmp2 = merge(
   tmp1,
   data.table(
@@ -323,13 +332,19 @@ tmp2 = merge(
   ),by="cost"
 )
 
-HPD_RESULTS = merge(
+# map FADN crop code -> master crop category (crop.txt)
+tmp3 = merge(
   tmp2,
   data.table(
     crop = names(CONFIG$map_fadn_crop_to_master),
     crop.txt = unlist(CONFIG$map_fadn_crop_to_master)
   ),by="crop"
 )
+
+# several FADN cost categories now share a master category (e.g. IFULS_V + IHFULS_V + IELE_V -> "Energy"),
+# so sum their per-hectare costs within each farm x crop x master category
+HPD_RESULTS = tmp3[, .(value = sum(value, na.rm = TRUE)),
+  by = .(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14, crop, crop.txt, input.txt)]
 
 
 

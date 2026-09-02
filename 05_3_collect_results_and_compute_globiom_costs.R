@@ -51,6 +51,9 @@ CONFIG <- list(
   # what is the directory to load the data
   load_folder = "05_cost_allocation",
 
+  #Map of fadn to globiom
+  map_fadn_to_globiom  = "%external_data_dir%\\FADN_GLOBIOM_mappings.xlsx",
+
   #Globiom phase3 costs (previous estimations)
   global_agricost_xls = "%external_data_dir%\\global_agricost\\Agricultural costs data - 10 Major crops version.xlsx",
 
@@ -86,7 +89,7 @@ CONFIG <- list(
   "UK" = c("GBR")
 ),
 
-map_global_agricost_to_GLOBIOM_Species =  list(
+map_global_agricost_to_globiom_species =  list(
   "barley"    = "Barl",
   "groundnut" = "Gnut",
   "corn"      = "Corn",
@@ -107,7 +110,7 @@ map_global_agricost_to_GLOBIOM_Species =  list(
    tf14_to_keep = c(15, 16),
 
    #The quantile points that map the FADN distribution of cost/ha to the GLOBIOM CROPTECH
-   maps_globiomT_to_fadnQ = c(
+   maps_globiomt_to_fadnq = c(
     "IR" = 0.75,
     "HI" = 0.50,
     "LI" = 0.25
@@ -151,16 +154,25 @@ print(CONFIG)
 TABLE_AB <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB.RDS"))[order(YEAR, decreasing = T)]
 
 
-
-## [GLOBAL_AGRICOST_PRICES] ----
+## [MAP_FADN_TO_GLOBIOM_COSTS]
 #' ------------------------------------------------------------------------------
-#' We get prices from Global Agricost data (Giorogs Vittis)
-
-tmp1 <- data.table(
-  openxlsx::read.xlsx(file.path(CONFIG$global_agricost_xls), sheet = "AgCost data - 10 crops")
+ tmp1 =  data.table(
+  openxlsx::read.xlsx(file.path(CONFIG$map_fadn_to_globiom), sheet = "input_costs_FADN_to_GLOBIOM")
 )
 
-PHASE3_GLOBIOM_COST_DATA = tmp1[year==2020]
+MAP_FADN_TO_GLOBIOM_COSTS = tmp1[!is.na(GLOBIOM_COST) & !is.na(FADN_common_name),.(FADN_COST=FADN_common_name,GLOBIOM_COST)]
+
+
+# ## [GLOBAL_AGRICOST_PRICES] ----
+# #' ------------------------------------------------------------------------------
+# #' We get prices from Global Agricost data (Giorogs Vittis)
+# #' Disabled: not currently used downstream (see also the commented [GLOBIOM_COSTS_PHYSICAL_QUANTITIES] block).
+#
+# tmp1 <- data.table(
+#   openxlsx::read.xlsx(file.path(CONFIG$global_agricost_xls), sheet = "AgCost data - 10 crops")
+# )
+#
+# PHASE3_GLOBIOM_COST_DATA = tmp1[Year==2020]
 
 
 
@@ -192,6 +204,8 @@ tmp2 <- read_from_many_gdxs(
 tmp2 = merge(
   tmp2,tmp1,by=c("ID","YEAR")
 )
+
+
 
 #create an all costs category
 tmp3 = rbindlist(use.names = T,list(
@@ -227,6 +241,50 @@ EXCEL.list[["HPD_FARM_COST_RESULTS"]] = list(
     by="crop"
    )
 
+)
+
+
+## [HPD_FARM_COST_RESULTS_globiom_domain] ----
+#' ------------------------------------------------------------------------------
+#' The HPD results but translated to the GLOBIOM domain using the FADN to GLOBIOM mappings
+#' For the FADN costs that map to a single GLOBIOM cost (many to one) we sum the costs
+#' For the FADN crops that map to a single GLOBIOM crop (many to one) we average the costs
+#'
+
+#Map FADN cost -> GLOBIOM cost, then sum the per-ha costs within each farm x FADN crop x GLOBIOM cost
+tmp1 <- merge(
+  HPD_FARM_COST_RESULTS[cost != "all costs"],
+  unique(MAP_FADN_TO_GLOBIOM_COSTS[, .(cost = FADN_COST, GLOBIOM_COST)]),
+  by = "cost"
+)
+
+tmp2 <- tmp1[, .(value = sum(value, na.rm = TRUE)),
+  by = .(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14, crop, cost = GLOBIOM_COST)]
+
+#Map FADN crop -> GLOBIOM species, then average the per-ha costs across FADN crops of the same species
+tmp3 <- merge(
+  tmp2,
+  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
+  by = "crop"
+)
+
+tmp4 <- tmp3[, .(value = mean(value, na.rm = TRUE), N.fadn_crops = uniqueN(crop)),
+  by = .(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14, GLOBIOM_Species, cost)]
+
+#Re-add an "all costs" row as the sum across the GLOBIOM cost categories
+HPD_FARM_COST_RESULTS_globiom_domain <- rbindlist(use.names = T, list(
+  tmp4,
+  tmp4[, .(value = sum(value, na.rm = TRUE), N.fadn_crops = max(N.fadn_crops), cost = "all costs"),
+    by = .(ID, YEAR, NUTS0, NUTS1, NUTS2, TF14, GLOBIOM_Species)]
+))
+
+
+EXCEL.list[["HPD_FARM_COST_RESULTS_globiom_domain"]] <- list(
+
+  "Distribution of cost_ha per GLOBIOM species and cost (YEAR-2020)" =
+    HPD_FARM_COST_RESULTS_globiom_domain[YEAR == 2020,
+      c(as.list(quantile(value, na.rm = TRUE)), list(N = .N)),
+      by = .(GLOBIOM_Species, cost)][order(GLOBIOM_Species, cost)]
 )
 
 
@@ -266,48 +324,48 @@ EXCEL.list[["FADN_OUTVAL"]] = list(
 
 
 
-## [HPD_FARM_COST_QUANTILES] ----
+## [HPD_FARM_COST_QUANTILES_globiom_domain] ----
 #' ------------------------------------------------------------------------------
 #' Quantile values for NUTS0,NUTS1,NUTS2
 
 
-HPD_FARM_COST_QUANTILES <- rbindlist(use.names = T, list(
+HPD_FARM_COST_QUANTILES_globiom_domain <- rbindlist(use.names = T, list(
 
   #per TF, nuts2
-  HPD_FARM_COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS0"),
-    by = .(YEAR, cost, crop, nuts = NUTS0, TF14)
+  HPD_FARM_COST_RESULTS_globiom_domain[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS0"),
+    by = .(YEAR, cost, GLOBIOM_Species, nuts = NUTS0, TF14)
   ],
-  HPD_FARM_COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS1"),
-    by = .(YEAR, cost, crop, nuts = NUTS1, TF14)
+  HPD_FARM_COST_RESULTS_globiom_domain[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS1"),
+    by = .(YEAR, cost, GLOBIOM_Species, nuts = NUTS1, TF14)
   ],
-  HPD_FARM_COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS2"),
-    by = .(YEAR, cost, crop, nuts = NUTS2, TF14)
+  HPD_FARM_COST_RESULTS_globiom_domain[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS2"),
+    by = .(YEAR, cost, GLOBIOM_Species, nuts = NUTS2, TF14)
   ],
 
   #over all TFs, per nuts0
-  HPD_FARM_COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs"),
-    by = .(YEAR, cost, crop, nuts = NUTS0)
+  HPD_FARM_COST_RESULTS_globiom_domain[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs"),
+    by = .(YEAR, cost, GLOBIOM_Species, nuts = NUTS0)
   ],
-  HPD_FARM_COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS1", TF14 = "all TFs"),
-    by = .(YEAR, cost, crop, nuts = NUTS1)
+  HPD_FARM_COST_RESULTS_globiom_domain[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS1", TF14 = "all TFs"),
+    by = .(YEAR, cost, GLOBIOM_Species, nuts = NUTS1)
   ],
-  HPD_FARM_COST_RESULTS[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs"),
-    by = .(YEAR, cost, crop, nuts = NUTS2)
+  HPD_FARM_COST_RESULTS_globiom_domain[!cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs"),
+    by = .(YEAR, cost, GLOBIOM_Species, nuts = NUTS2)
   ],
 
   #over all costs and all TFs, per nuts2
-  HPD_FARM_COST_RESULTS[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs", cost="all costs"),
-    by = .(YEAR, crop, nuts = NUTS2)
+  HPD_FARM_COST_RESULTS_globiom_domain[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS2", TF14 = "all TFs", cost="all costs"),
+    by = .(YEAR, GLOBIOM_Species, nuts = NUTS2)
   ],
 
   #over all costs and all TFs, per nuts0
-  HPD_FARM_COST_RESULTS[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs", cost="all costs"),
-    by = .(YEAR, crop, nuts = NUTS0)
+  HPD_FARM_COST_RESULTS_globiom_domain[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "NUTS0", TF14 = "all TFs", cost="all costs"),
+    by = .(YEAR, GLOBIOM_Species, nuts = NUTS0)
   ],
 
   #over all costs and all TFs,EU
-  HPD_FARM_COST_RESULTS[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]]), HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]]), IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]]), N = .N, NUTS.res = "EU", TF14 = "all TFs", cost="all costs", nuts="EU"),
-    by = .(YEAR, crop)
+  HPD_FARM_COST_RESULTS_globiom_domain[cost=="all costs", .( LI= quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]]), HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]]), IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]]), N = .N, NUTS.res = "EU", TF14 = "all TFs", cost="all costs", nuts="EU"),
+    by = .(YEAR, GLOBIOM_Species)
   ]
 
 ))
@@ -403,14 +461,9 @@ EXCEL.list[["GLOBIOM_OUTVAL"]] = list(
 #' 
 
 #Project the NUTS2 FADN estimates into the GLOBIOM space
+#(HPD_FARM_COST_QUANTILES_globiom_domain is already per GLOBIOM_Species, so only the nuts mapping is needed)
 tmp1 = merge(
-  HPD_FARM_COST_QUANTILES[YEAR=="2020" & TF14=="all TFs" & NUTS.res=="NUTS2" & cost=="all costs"],
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
-  by="crop"
-)
-
-tmp1 = merge(
-  tmp1,
+  HPD_FARM_COST_QUANTILES_globiom_domain[YEAR=="2020" & TF14=="all TFs" & NUTS.res=="NUTS2" & cost=="all costs"],
   data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_GEO=GLOBIOM_NUTS_ID)],
   by = "nuts"
 )
@@ -418,8 +471,7 @@ tmp1 = merge(
 tmp1 = tmp1[,.(LI=weighted.mean(LI,N),
         HI=weighted.mean(HI,N),
         IR=weighted.mean(IR,N),
-        N=mean(N),
-        crop=paste0(crop,collapse="+")
+        N=mean(N)
         ),
       by=.(nuts,YEAR,cost,TF14,NUTS.res,GLOBIOM_Species,GLOBIOM_GEO)]
 
@@ -458,36 +510,24 @@ tmp3 <- rbindlist(use.names = T, list(
     tmp2[is.na(cost_ha)][, -c("cost_ha")],
 
     rbindlist(use.names = T, list(
-      
+
       merge(
-        merge(
-          HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = IR, CROPTECH = "IR")],
-          data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
-          by = "nuts"
-        ),
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-        by = "crop"
+        HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(GLOBIOM_Species, nuts, cost_ha = IR, CROPTECH = "IR")],
+        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
+        by = "nuts"
       ),
       merge(
-        merge(
-          HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = HI, CROPTECH = "HI")],
-          data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
-          by = "nuts"
-        ),
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-        by = "crop"
+        HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(GLOBIOM_Species, nuts, cost_ha = HI, CROPTECH = "HI")],
+        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
+        by = "nuts"
       ),
       merge(
-        merge(
-          HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(crop, nuts, cost_ha = LI, CROPTECH = "LI")],
-          data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
-          by = "nuts"
-        ),
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-        by = "crop"
+        HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost == "all costs", .(GLOBIOM_Species, nuts, cost_ha = LI, CROPTECH = "LI")],
+        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
+        by = "nuts"
       )
 
-    ))[, -c("crop","nuts")],
+    ))[, -c("nuts")],
 
 
     by = c("GLOBIOM_NUTS_ID", "GLOBIOM_Species", "CROPTECH"), all.x = T
@@ -505,24 +545,10 @@ tmp4 = rbindlist(use.names = T,list(
     tmp3[is.na(cost_ha)][,-c("cost_ha")],
 
     rbindlist(use.names = T, list(
-      
-      merge(
-        HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = IR, CROPTECH = "IR")],
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-        by = "crop"
-      ),
-      merge(
-        HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = HI, CROPTECH = "HI")],
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-        by = "crop"
-      ),
-      merge(
-        HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(crop, NUTS0 = nuts, cost_ha = LI, CROPTECH = "LI")],
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-        by = "crop"
-      )
-
-    ))[, -c("crop")],
+      HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(GLOBIOM_Species, NUTS0 = nuts, cost_ha = IR, CROPTECH = "IR")],
+      HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(GLOBIOM_Species, NUTS0 = nuts, cost_ha = HI, CROPTECH = "HI")],
+      HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost == "all costs", .(GLOBIOM_Species, NUTS0 = nuts, cost_ha = LI, CROPTECH = "LI")]
+    )),
     by=c("NUTS0","GLOBIOM_Species","CROPTECH"), all.x=T
   )
 ))
@@ -539,26 +565,10 @@ tmp5 = rbindlist(use.names = T,list(
     tmp4[is.na(cost_ha)][,-c("cost_ha")],
 
     rbindlist(use.names=T,list(
-
-       merge(
-          HPD_FARM_COST_QUANTILES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="LI",cost_ha=LI)],
-          data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
-          by="crop"
-        ),
-
-       merge(
-        HPD_FARM_COST_QUANTILES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="HI",cost_ha=HI)],
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
-        by="crop"
-      ),
-
-     merge(
-        HPD_FARM_COST_QUANTILES[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(crop,CROPTECH="IR",cost_ha=IR)],
-        data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[,.(crop=FADN_crop, GLOBIOM_Species )],
-        by="crop"
-      )
-      
-    ))[,-c("crop")],
+       HPD_FARM_COST_QUANTILES_globiom_domain[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(GLOBIOM_Species,CROPTECH="LI",cost_ha=LI)],
+       HPD_FARM_COST_QUANTILES_globiom_domain[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(GLOBIOM_Species,CROPTECH="HI",cost_ha=HI)],
+       HPD_FARM_COST_QUANTILES_globiom_domain[YEAR=="2014-2020" & TF14=="all TFs" & NUTS.res=="EU" & cost=="all costs",.(GLOBIOM_Species,CROPTECH="IR",cost_ha=IR)]
+    )),
 
     by=c("GLOBIOM_Species","CROPTECH"), all.x=T
   )
@@ -861,14 +871,9 @@ EXCEL.list[["GLOBIOM_COSTS_SHIFTED_3"]] = list(
 #' For SS, we wil use the CONFIG$croptech_ratios[["SS_LI"]] to infer the SS cost of each individual category.
 #' Finally, we will scale the individual cost categories so that their sum equals the total cost per ha.
 
-#Individual cost-category quantiles at NUTS2/2020 (mirrors the geo/crop mapping of GLOBIOM_COSTS_2020, but kept per "cost" category)
+#Individual cost-category quantiles at NUTS2/2020 (mirrors the geo mapping of GLOBIOM_COSTS_2020, but kept per "cost" category)
 tmp1 = merge(
-  HPD_FARM_COST_QUANTILES[YEAR == "2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost != "all costs"],
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-  by = "crop"
-)
-tmp1 = merge(
-  tmp1,
+  HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2020" & TF14 == "all TFs" & NUTS.res == "NUTS2" & cost != "all costs"],
   data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "nuts2_FADN_to_GLOBIOM"))[, .(nuts = FADN_NUTS2, GLOBIOM_NUTS_ID)],
   by = "nuts"
 )[, .(LI = weighted.mean(LI, N), HI = weighted.mean(HI, N), IR = weighted.mean(IR, N)),
@@ -876,31 +881,21 @@ tmp1 = merge(
 tmp1[, source := "NUTS2/2020"]
 
 #Fallback 1: individual cost-category quantiles at NUTS0/2014-2020, for cells with no NUTS2/2020 data
-tmp2 = merge(
-  HPD_FARM_COST_QUANTILES[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost != "all costs"],
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-  by = "crop"
-)[, .(LI = weighted.mean(LI, N), HI = weighted.mean(HI, N), IR = weighted.mean(IR, N)),
-  by = .(NUTS0 = nuts, GLOBIOM_Species, cost)]
+tmp2 = HPD_FARM_COST_QUANTILES_globiom_domain[YEAR == "2014-2020" & TF14 == "all TFs" & NUTS.res == "NUTS0" & cost != "all costs",
+  .(NUTS0 = nuts, GLOBIOM_Species, cost, LI, HI, IR)]
 tmp2[, source := "NUTS0/2014-2020"]
 
-#Fallback 2: EU-wide 2020 individual cost-category quantiles. HPD_FARM_COST_QUANTILES only has EU rows for "all costs",
-#so we compute them here directly from HPD_FARM_COST_RESULTS, the same way HPD_FARM_COST_QUANTILES does for "all costs" at EU level.
-tmp3 = merge(
-  HPD_FARM_COST_RESULTS[cost != "all costs" & YEAR == "2020", .(
-    LI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["LI"]],na.rm=TRUE),
-    HI = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["HI"]],na.rm=TRUE),
-    IR = quantile(value, CONFIG$maps_globiomT_to_fadnQ[["IR"]],na.rm=TRUE),
-    N = .N
-  ), by = .(crop, cost)],
-  data.table(openxlsx::read.xlsx(file.path(CONFIG$external_data_dir, "FADN_GLOBIOM_mappings.xlsx"), sheet = "crops_FADN_to_GLOBIOM"))[, .(crop = FADN_crop, GLOBIOM_Species)],
-  by = "crop"
-)[, .(LI = weighted.mean(LI, N), HI = weighted.mean(HI, N), IR = weighted.mean(IR, N)),
-  by = .(GLOBIOM_Species, cost)]
+#Fallback 2: EU-wide 2020 individual cost-category quantiles. HPD_FARM_COST_QUANTILES_globiom_domain only has EU rows for "all costs",
+#so we compute them here directly from HPD_FARM_COST_RESULTS_globiom_domain, the same way HPD_FARM_COST_QUANTILES_globiom_domain does for "all costs" at EU level.
+tmp3 = HPD_FARM_COST_RESULTS_globiom_domain[cost != "all costs" & YEAR == "2020", .(
+    LI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["LI"]], na.rm = TRUE),
+    HI = quantile(value, CONFIG$maps_globiomt_to_fadnq[["HI"]], na.rm = TRUE),
+    IR = quantile(value, CONFIG$maps_globiomt_to_fadnq[["IR"]], na.rm = TRUE)
+  ), by = .(GLOBIOM_Species, cost)]
 tmp3[, source := "EU/2020"]
 
-#Grid of all GLOBIOM_NUTS_ID x GLOBIOM_Species cells (from the final total costs) crossed with every individual cost category
-cost_categories = unique(HPD_FARM_COST_RESULTS[!cost == "all costs"]$cost)
+#Grid of all GLOBIOM_NUTS_ID x GLOBIOM_Species cells (from the final total costs) crossed with every individual (GLOBIOM) cost category
+cost_categories = unique(HPD_FARM_COST_RESULTS_globiom_domain[cost != "all costs"]$cost)
 
 tmp4 = unique(GLOBIOM_COSTS_SHIFTED_3[, .(GLOBIOM_NUTS_ID, GLOBIOM_Species)]
 )[, .(cost = cost_categories), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species)]
@@ -984,14 +979,15 @@ EXCEL.list[["GLOBIOM_COSTS_FINAL"]] = list(
 
 
 
-## [GLOBIOM_COSTS_PHYSICAL_QUANTITIES] ----
-#' ------------------------------------------------------------------------------
-#' Convert the costs to physical quantities (kg/ha)
-
-#Get the prices from the phase3 data
-tmp1 = PHASE3_DATA[!is.na(Price) & Price > 0, .(GLOBIOM_Species, Price)]
-
-# TODO after getting the sources of the prices
+# ## [GLOBIOM_COSTS_PHYSICAL_QUANTITIES] ----
+# #' ------------------------------------------------------------------------------
+# #' Convert the costs to physical quantities (kg/ha)
+# #' Disabled: depends on the phase3 / global-agricost prices, which are not wired up yet.
+#
+# #Get the prices from the phase3 data
+# tmp1 = PHASE3_DATA[!is.na(Price) & Price > 0, .(GLOBIOM_Species, Price)]
+#
+# # TODO after getting the sources of the prices
 
 
 
@@ -1006,16 +1002,16 @@ NUTS_SHP0 = NUTS_SHP[NUTS_SHP$LEVL_CODE == 0, ]
 map_xlim = c(2200000, 7150000)
 map_ylim = c(1380000, 5500000)
 
-tmp12 = GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost == "all costs", .(cost_ha.mean = mean(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH)]
-tmp12[, CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
+tmp1 = GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost == "all costs", .(cost_ha.mean = mean(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH)]
+tmp1[, CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
 
-for (crop_i in sort(unique(tmp12$GLOBIOM_Species))) {
+for (crop_i in sort(unique(tmp1$GLOBIOM_Species))) {
 
-  tmp13 = tmp12[GLOBIOM_Species == crop_i, .(NUTS_ID = GLOBIOM_NUTS_ID, CROPTECH, value = cost_ha.mean)]
+  tmp2 = tmp1[GLOBIOM_Species == crop_i, .(NUTS_ID = GLOBIOM_NUTS_ID, CROPTECH, value = cost_ha.mean)]
 
-  tmp14 = merge(NUTS_SHP[NUTS_SHP$NUTS_ID %in% unique(tmp13$NUTS_ID), "NUTS_ID"], tmp13, by = "NUTS_ID")
+  tmp3 = merge(NUTS_SHP[NUTS_SHP$NUTS_ID %in% unique(tmp2$NUTS_ID), "NUTS_ID"], tmp2, by = "NUTS_ID")
 
-  p = ggplot(tmp14) +
+  p = ggplot(tmp3) +
     geom_sf(data = NUTS_SHP0, fill = "grey85", color = NA) +
     geom_sf(aes(fill = value), color = "white", linewidth = 0.1) +
     coord_sf(xlim = map_xlim, ylim = map_ylim) +
@@ -1034,21 +1030,21 @@ for (crop_i in sort(unique(tmp12$GLOBIOM_Species))) {
 #' ------------------------------------------------------------------------------
 #' For each crop and individual cost category, map the mean cost per ha by NUTS2, faceted by CROPTECH (2020).
 
-tmp15 = GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost != "all costs", .(cost_ha.mean = mean(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, cost)]
-tmp15[, CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
+tmp1 = GLOBIOM_COSTS_FINAL[YEAR == 2020 & cost != "all costs", .(cost_ha.mean = mean(cost_ha, na.rm = TRUE)), by = .(GLOBIOM_NUTS_ID, GLOBIOM_Species, CROPTECH, cost)]
+tmp1[, CROPTECH := factor(CROPTECH, levels = c("SS", "LI", "HI", "IR"))]
 
-combos = unique(tmp15[, .(GLOBIOM_Species, cost)])
+combos = unique(tmp1[, .(GLOBIOM_Species, cost)])
 
 for (i in seq_len(nrow(combos))) {
 
   crop_i = combos$GLOBIOM_Species[i]
   cost_i = combos$cost[i]
 
-  tmp16 = tmp15[GLOBIOM_Species == crop_i & cost == cost_i, .(NUTS_ID = GLOBIOM_NUTS_ID, CROPTECH, value = cost_ha.mean)]
+  tmp2 = tmp1[GLOBIOM_Species == crop_i & cost == cost_i, .(NUTS_ID = GLOBIOM_NUTS_ID, CROPTECH, value = cost_ha.mean)]
 
-  tmp17 = merge(NUTS_SHP[NUTS_SHP$NUTS_ID %in% unique(tmp16$NUTS_ID), "NUTS_ID"], tmp16, by = "NUTS_ID")
+  tmp3 = merge(NUTS_SHP[NUTS_SHP$NUTS_ID %in% unique(tmp2$NUTS_ID), "NUTS_ID"], tmp2, by = "NUTS_ID")
 
-  p = ggplot(tmp17) +
+  p = ggplot(tmp3) +
     geom_sf(data = NUTS_SHP0, fill = "grey85", color = NA) +
     geom_sf(aes(fill = value), color = "white", linewidth = 0.1) +
     coord_sf(xlim = map_xlim, ylim = map_ylim) +
@@ -1074,7 +1070,7 @@ for (i in seq_len(nrow(combos))) {
 
 
 saveRDS(HPD_FARM_COST_RESULTS, file.path(CONFIG$database_dir, CONFIG$save_folder, "HPD_FARM_COST_RESULTS.RDS"))  #The farm level vost results
-saveRDS(HPD_FARM_COST_QUANTILES, file.path(CONFIG$database_dir, CONFIG$save_folder, "HPD_FARM_COST_QUANTILES.RDS"))
+saveRDS(HPD_FARM_COST_QUANTILES_globiom_domain, file.path(CONFIG$database_dir, CONFIG$save_folder, "HPD_FARM_COST_QUANTILES_globiom_domain.RDS"))
 
 saveRDS(GLOBIOM_COSTS_FINAL, file.path(CONFIG$database_dir, CONFIG$save_folder, "GLOBIOM_COSTS_FINAL.RDS"))
 
