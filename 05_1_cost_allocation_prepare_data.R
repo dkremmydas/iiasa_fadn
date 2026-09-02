@@ -57,6 +57,11 @@ CONFIG <- list(
   # The minimum observations to accept a cell for defining the yield quantiles
   yield_cell_min_size = 60,
 
+  # Numerical stability of the HPD estimation: within each farm, cost categories
+  # whose value is below this share of the farm's total cost are set to 0
+  # (the dropped amount flows into VALUE_ADDED).
+  cost_min_share_of_total = 0.05,
+
   # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data) or none (in this case, we will not include any labor cost in the allocation and we will not add the wage as a separate cost category)
   labour_type = "paid_labor", # options: "opportunity_cost" or "paid_labor" or "none"
 
@@ -584,6 +589,11 @@ tmp1 <- TABLE_H_med[
   cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate),
   .(ID, YEAR, cost_category, cost = value)
 ]
+
+# [numerical stability] within each farm, zero cost categories that are below
+# CONFIG$cost_min_share_of_total of the farm's total cost; the dropped amount is
+# left to flow into VALUE_ADDED (TC below is recomputed on the cleaned costs).
+tmp1[, cost := fifelse(cost < CONFIG$cost_min_share_of_total * sum(cost), 0, cost), by = .(ID, YEAR)]
 
 
 # Find value added

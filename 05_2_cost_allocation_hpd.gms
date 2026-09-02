@@ -186,7 +186,6 @@ Parameters
     sd0_cur(nuts2,k,i)
     w(f)            "farm sampling weight"
     actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
-    cScale(f)       "per-farm cost scale (total cost incl. value added) used to floor the fit denominator"
 ;
 
     y(f,i) = SUM{year,y_file(year,f,i)};
@@ -195,7 +194,6 @@ Parameters
     sd0(year,nuts2,tf14,k,i) =  sd0_file(year,nuts2,tf14,k,i);
     w(f) = SUM{year,w_file(year,f) };
     actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
-    cScale(f) = SUM{k, c(f,k)};
 
 Scalar
     lambdaFit       "relative weight on data-fit term" /0.5/
@@ -257,13 +255,9 @@ objPrior..
 *objFit..
 *    zFit =E= sum((rf,k)$[c(rf,k)], w(rf)*e(rf,k) );
 
-* The fit residual is normalised by the observed cost. Some cost categories are
-* tiny (< EUR 1) while others / the farm output are in the millions, so a bare
-* c(rf,k) denominator lets a single residual blow zFit past the CONOPT overflow
-* limit. Floor the denominator at 0.1% of the farm's total cost.
 objFit..
     zFit =E= sum((rf,k)$[c(rf,k)],
-        w(rf)*sqr(e(rf,k) / (c(rf,k) + 0.001*cScale(rf) + epsDiv))
+        w(rf)*sqr(e(rf,k) / (c(rf,k) + epsDiv))
     );
 
 
