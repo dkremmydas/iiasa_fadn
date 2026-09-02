@@ -152,8 +152,12 @@ CONFIG <- list(
     "Sugar beet",
     "Wheat",
     "Cotton",
-    "Other Cereals"   
+    "Other Cereals"
   ),
+
+  # Reference crop for the cross-method cost-ratio comparison (Ratio comparison section):
+  # every crop's cost/ha is expressed relative to this crop's cost/ha, per method.
+  ratio_reference_crop = "Wheat",
 
   # HPD/FADN crop code -> master crop category, restricted to the FADN codes that actually
   # correspond to a GLOBIOM crop (per the GLOBIOM_Species/FADN_crop dictionary), not every raw
@@ -436,8 +440,9 @@ FELICITY_DATA = merge(
 )[,.(YEAR , NUTS2, crop.txt, input.txt, cost.ha , quantile )]
 
 
-# Analysis -----
+# Direct comparison -----
 #' ------------------------------------------------------------------------------
+
 
 
 ## [ALL_METHODS_DATA] ----
@@ -534,6 +539,90 @@ PLOT.list[["5_4_3_Distribution of cost per ha by method and input"]] = ggplot(tm
 
 
 
+# Ratio comparison -----
+#' ------------------------------------------------------------------------------
+#' Use `CONFIG$ratio_reference_crop` as the reference crop and express every other crop's
+#' cost/ha as a ratio to it, separately for each of the 4 methods (hpd, felicity,
+#' outval.share, benchmark). Cost ratios are invariant to a method-wide level bias, so this
+#' isolates whether the methods agree on the *relative* cost structure across crops,
+#' independently of the absolute-level differences shown in the Direct comparison section.
+
+
+## [CROP_COST_RATIOS] Cost of each crop relative to the reference crop, per method ----
+#' ------------------------------------------------------------------------------
+
+ref_crop <- CONFIG$ratio_reference_crop
+
+# one central value per (method, YEAR, NUTS2, input, crop); q50 only
+tmp1 <- ALL_METHODS_DATA[
+  quantile == "q50" & is.finite(cost.ha) & cost.ha > 0,
+  .(cost.ha = mean(cost.ha, na.rm = TRUE)),
+  by = .(method, YEAR, NUTS0, NUTS2, input.txt, crop.txt)
+]
+
+# attach the reference crop's cost/ha on the same (method, YEAR, NUTS2, input) key
+tmp2 <- merge(
+  tmp1[crop.txt != ref_crop],
+  tmp1[crop.txt == ref_crop, .(method, YEAR, NUTS0, NUTS2, input.txt, ref_cost.ha = cost.ha)],
+  by = c("method", "YEAR", "NUTS0", "NUTS2", "input.txt")
+)
+tmp2[, ratio := cost.ha / ref_cost.ha]
+
+# methods side by side, one row per (YEAR, NUTS2, input, crop)
+CROP_COST_RATIOS <- dcast(
+  tmp2, YEAR + NUTS0 + NUTS2 + input.txt + crop.txt ~ method, value.var = "ratio"
+)
+
+# how each estimation method's ratio compares to the benchmark ratio (long form)
+tmp3 <- melt(
+  CROP_COST_RATIOS,
+  id.vars       = c("YEAR", "NUTS0", "NUTS2", "input.txt", "crop.txt", "benchmark"),
+  measure.vars  = intersect(c("hpd", "felicity", "outval.share"), names(CROP_COST_RATIOS)),
+  variable.name = "method", value.name = "ratio"
+)[is.finite(ratio) & is.finite(benchmark) & ratio > 0 & benchmark > 0]
+tmp3[, `:=`(
+  ratio_of_ratios   = ratio / benchmark,           # 1 = method and benchmark ratios agree
+  abs_log_ratio_err = abs(log(ratio / benchmark))   # 0 = agree; 0.69 = out by a factor of 2
+)]
+
+
+EXCEL.list[["CROP_COST_RATIOS"]] <- list(
+
+  "Ratio to reference crop by method (NUTS2)" =
+    CROP_COST_RATIOS[order(input.txt, crop.txt, NUTS2)],
+
+  "EU level - ratio to reference crop by method" = dcast(
+    tmp2[, .(ratio = mean(ratio, na.rm = TRUE)), by = .(method, YEAR, input.txt, crop.txt)],
+    YEAR + input.txt + crop.txt ~ method, value.var = "ratio"
+  ),
+
+  "Per NUTS0 - ratio to reference crop by method" = dcast(
+    tmp2[, .(ratio = mean(ratio, na.rm = TRUE)), by = .(method, YEAR, NUTS0, input.txt, crop.txt)],
+    YEAR + NUTS0 + input.txt + crop.txt ~ method, value.var = "ratio"
+  ),
+
+  "Method vs benchmark ratio - summary by method x input" = tmp3[, .(
+    n                      = .N,
+    median_method_ratio    = median(ratio, na.rm = TRUE),
+    median_benchmark_ratio = median(benchmark, na.rm = TRUE),
+    median_ratio_of_ratios = median(ratio_of_ratios, na.rm = TRUE),
+    median_abs_log_err     = median(abs_log_ratio_err, na.rm = TRUE),
+    share_within_1.5x      = mean(ratio_of_ratios > 1 / 1.5 & ratio_of_ratios < 1.5, na.rm = TRUE),
+    corr_log_ratio         = if (.N > 2 && uniqueN(ratio) > 1 && uniqueN(benchmark) > 1) cor(log(ratio), log(benchmark)) else NA_real_
+  ), by = .(method, input.txt)][order(input.txt, method)],
+
+  "Method vs benchmark ratio - summary by method" = tmp3[, .(
+    n                      = .N,
+    median_ratio_of_ratios = median(ratio_of_ratios, na.rm = TRUE),
+    median_abs_log_err     = median(abs_log_ratio_err, na.rm = TRUE),
+    share_within_1.5x      = mean(ratio_of_ratios > 1 / 1.5 & ratio_of_ratios < 1.5, na.rm = TRUE),
+    corr_log_ratio         = if (.N > 2 && uniqueN(ratio) > 1 && uniqueN(benchmark) > 1) cor(log(ratio), log(benchmark)) else NA_real_
+  ), by = method][order(method)],
+
+  "Method vs benchmark ratio - raw" = tmp3[order(input.txt, method, crop.txt, NUTS2)]
+)
+
+
 # Save data ----
 #' ------------------------------------------------------------------------------
 
@@ -548,3 +637,5 @@ for (plot_name in names(PLOT.list)) {
     width = 14, height = 10, dpi = 150, bg = "white"
   )
 }
+
+
