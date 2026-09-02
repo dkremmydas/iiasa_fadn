@@ -316,12 +316,10 @@ LOOP{ yn0_tf14(year,nuts0,tf14),
     beta0_cur(nuts2,k,i) = beta0(year,nuts2,tf14,k,i);
     sd0_cur(nuts2,k,i)   = sd0(year,nuts2,tf14,k,i);
 
-*   Sanitise the prior before it enters objPrior (both guard against CONOPT overflow):
-*   - a prior cost share must be in [0,1]; THETA can exceed 1 when a farm's
-*     relevant output is near zero (share = cost / relevant-output).
-*   - THETA_SD can be ~1e-20 for a cell backed by 1-2 near-identical farms; the
-*     term (beta-beta0)^2 / (2*sd)^2 then has a gradient ~1e15.
-    beta0_cur(nuts2,k,i)$[ beta0_cur(nuts2,k,i) > 1 ]                          = 1;
+*   Floor the prior sd before it enters objPrior: THETA_SD can be ~1e-20 for a
+*   cell backed by 1-2 near-identical farms, and then the term
+*   (beta-beta0)^2 / (2*sd)^2 has a gradient ~1e15 and CONOPT overflows.
+*   (THETA / beta0 is already clipped to [0,1] in 05_1's [RHO_DATA].)
     sd0_cur(nuts2,k,i)$[ beta0_cur(nuts2,k,i) AND sd0_cur(nuts2,k,i) < 0.05 ]  = 0.05;
 
     option kill = defCost;  option kill = coeffSum;

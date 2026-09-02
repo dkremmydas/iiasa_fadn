@@ -62,6 +62,11 @@ CONFIG <- list(
   # (the dropped amount flows into VALUE_ADDED).
   cost_min_share_of_total = 0.05,
 
+  # Farm-level economic-plausibility screens (on top of VALUE_ADDED < 0). Farms
+  # that trip either screen are dropped from the estimation (see FARMS_EXCLUDED).
+  farm_output_per_ha_max_quantile = 0.99,   # drop farms above this within-NUTS0 quantile of output/ha
+  max_value_added_share           = 0.85,   # drop farms whose VALUE_ADDED / TO exceeds this
+
   # Whether the labour will include the opportunity cost of labour (based on our own estimations) or only the paid labour (based on FADN data) or none (in this case, we will not include any labor cost in the allocation and we will not add the wage as a separate cost category)
   labour_type = "paid_labor", # options: "opportunity_cost" or "paid_labor" or "none"
 
@@ -579,7 +584,7 @@ FARM_TO <- merge(
 
 
 ### [FARM_COSTS] ----
-### [FARMS_VALUE_ADDED_NEGATIVE] ----
+### [FARMS_EXCLUDED] ----
 #' ------------------------------------------------------------------------------
 #' Farm COSTS
 #' We will also add VALUE_ADDED here as an artificial input_Category
@@ -596,26 +601,41 @@ tmp1 <- TABLE_H_med[
 tmp1[, cost := fifelse(cost < CONFIG$cost_min_share_of_total * sum(cost), 0, cost), by = .(ID, YEAR)]
 
 
-# Find value added
+# Find value added. TO is the farm's total output over all crops (the VALUE_ADDED
+# slice of FARM_TO is exactly that, one row per farm).
 tmp2 <- merge(
   tmp1[, .(TC = sum(cost)), by = .(YEAR, ID)],
-  unique(FARM_TO[,.(ID,YEAR,TO)]),
+  FARM_TO[cost_category == "VALUE_ADDED", .(ID, YEAR, TO)],
   by = c("ID", "YEAR")
 )[, VALUE_ADDED := TO - TC]
 
-FARMS_VALUE_ADDED_NEGATIVE <- tmp2[VALUE_ADDED < 0, .(ID, YEAR)]
+# add farm area (sum of crop areas, matches the model's actlvl) and NUTS0
+tmp2 <- merge(tmp2, TABLE_I[, .(A = sum(A, na.rm = TRUE)), by = .(ID, YEAR)], by = c("ID", "YEAR"), all.x = TRUE)
+tmp2 <- merge(tmp2, TABLE_AB[, .(ID, YEAR, NUTS0)], by = c("ID", "YEAR"))
+tmp2[A > 0, output_per_ha := TO / A]
+tmp2[!is.na(output_per_ha),
+     output_per_ha_cut := quantile(output_per_ha, CONFIG$farm_output_per_ha_max_quantile, na.rm = TRUE),
+     by = NUTS0]
+
+# farms dropped from the estimation, with the reason(s)
+FARMS_EXCLUDED_REASONS <- unique(rbindlist(use.names = TRUE, list(
+  tmp2[VALUE_ADDED < 0,                                           .(ID, YEAR, reason = "value added < 0")],
+  tmp2[VALUE_ADDED / TO > CONFIG$max_value_added_share,           .(ID, YEAR, reason = "value added share > max")],
+  tmp2[!is.na(output_per_ha) & output_per_ha > output_per_ha_cut, .(ID, YEAR, reason = "output/ha above NUTS0 cutoff")]
+)))
+FARMS_EXCLUDED <- unique(FARMS_EXCLUDED_REASONS[, .(ID, YEAR)])
 
 
 tmp3 <- rbindlist(use.names = T, list(
-  anti_join_dt(tmp1, FARMS_VALUE_ADDED_NEGATIVE),
+  anti_join_dt(tmp1, FARMS_EXCLUDED),
   anti_join_dt(
     tmp2[, .(ID, YEAR, cost_category = "VALUE_ADDED", cost = VALUE_ADDED)],
-    FARMS_VALUE_ADDED_NEGATIVE
+    FARMS_EXCLUDED
   )
 ))
 
  FARM_COSTS = merge(
-  tmp3, 
+  tmp3,
   TABLE_AB[TF14%in%CONFIG$tf14.to.include,.(ID)]
 )
 
@@ -646,37 +666,24 @@ EXCEL.list[["FARMS_COSTS"]] <- list(
   )), by = YEAR][order(YEAR)]
 )
 
-# Statistics on how many farms have a negative value added, for the whole of Europe and per NUTS0
-EXCEL.list[["FARMS_VALUE_ADDED_NEGATIVE"]] <- list(
+# Statistics on the farms dropped from the estimation (by reason, overall and per NUTS0)
+tmp4 <- merge(FARMS_EXCLUDED_REASONS, TABLE_AB[, .(ID, YEAR, NUTS0)], by = c("ID", "YEAR"))
+
+EXCEL.list[["FARMS_EXCLUDED"]] <- list(
+
+  "By reason" = tmp4[, .(N.farms = uniqueN(ID)), by = .(YEAR, reason)][order(YEAR, -N.farms)],
+
   "EU summary" = merge(
-  tmp2[, .(ID, YEAR, VALUE_ADDED)],
-  TABLE_AB[, .(ID, YEAR, NUTS0)],
-  by = c("ID", "YEAR")
-)[, .(
-    N.farms = .N,
-    N.negative = sum(VALUE_ADDED < 0),
-    share.negative = sum(VALUE_ADDED < 0) / .N
-  ), by = YEAR],
+    tmp2[, .(N.farms = .N), by = YEAR],
+    FARMS_EXCLUDED[, .(N.excluded = .N), by = YEAR],
+    by = "YEAR"
+  )[, share.excluded := N.excluded / N.farms][],
 
   "By NUTS0" = merge(
-  tmp2[, .(ID, YEAR, VALUE_ADDED)],
-  TABLE_AB[, .(ID, YEAR, NUTS0)],
-  by = c("ID", "YEAR")
-)[, .(
-    N.farms = .N,
-    N.negative = sum(VALUE_ADDED < 0),
-    share.negative = sum(VALUE_ADDED < 0) / .N
-  ), by = .(YEAR, NUTS0)][order(YEAR, -share.negative)],
-
-  "By TF14" = merge(
-  tmp2[, .(ID, YEAR, VALUE_ADDED)],
-  TABLE_AB[, .(ID, YEAR, TF14)],
-  by = c("ID", "YEAR")
-)[, .(
-    N.farms = .N,
-    N.negative = sum(VALUE_ADDED < 0),
-    share.negative = sum(VALUE_ADDED < 0) / .N
-  ), by = .(YEAR, TF14)][order(TF14, -share.negative)]
+    tmp2[, .(N.farms = .N), by = .(YEAR, NUTS0)],
+    dcast(tmp4, YEAR + NUTS0 ~ reason, value.var = "ID", fun.aggregate = uniqueN),
+    by = c("YEAR", "NUTS0"), all.x = TRUE
+  )[order(YEAR, NUTS0)]
 )
 
 
@@ -693,11 +700,17 @@ EXCEL.list[["FARMS_VALUE_ADDED_NEGATIVE"]] <- list(
 
 RHO_DATA <- merge(
   FARM_COSTS[cost_category %in% c(CONFIG$costs_groups$costs_crop_spec, CONFIG$costs_groups$costs_to_allocate,"VALUE_ADDED")],
-  anti_join_dt(FARM_TO, FARMS_VALUE_ADDED_NEGATIVE),
+  anti_join_dt(FARM_TO, FARMS_EXCLUDED),
   by = c("ID", "YEAR", "cost_category")
 )
 
 RHO_DATA[, cost.perc := cost / TO]
+
+# drop rows with an undefined ratio (relevant output <= 0), then clip the prior
+# to [0,1] - a cost cannot exceed the output it is attributed to (this is what
+# used to produce beta0 > 1)
+RHO_DATA <- RHO_DATA[is.finite(cost.perc)]
+RHO_DATA[, cost.perc := pmin(pmax(cost.perc, 0), 1)]
 
 
 
@@ -715,7 +728,7 @@ tmp2 <- merge(
 
 # Bring together the crops
 tmp3 <- merge(
-  anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
+  anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_EXCLUDED),
   tmp2[, .(ID, YEAR, cost_category, cost.perc, NUTS0, NUTS2, TF14, w)],
   by = c("ID", "YEAR"),
   allow.cartesian = T
@@ -798,12 +811,12 @@ EXCEL.list[["THETA_PRIOR"]] <- list(
 # Create the dt that was used to get the mean
 tmp1 <- merge(
   RHO_DATA,
-  anti_join_dt(TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14, ORGANIC, w = SYS02)], FARMS_VALUE_ADDED_NEGATIVE),
+  anti_join_dt(TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14, ORGANIC, w = SYS02)], FARMS_EXCLUDED),
   all.x = T, by = c("ID", "YEAR")
 )
 
 tmp2 <- merge(
-  anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
+  anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_EXCLUDED),
   tmp1[, .(ID, YEAR, cost_category, cost.perc, NUTS0, NUTS2, TF14, w)],
   by = c("ID", "YEAR"),
   allow.cartesian = T
@@ -923,7 +936,7 @@ GDX.list[["tf14"]] <- list(
 GDX.list[["year_f"]] <- list(
   domains = c("year", "f"),
   ts = paste0("farm to years"),
-  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID)], FARMS_EXCLUDED)
 )
 
 
@@ -934,7 +947,7 @@ GDX.list[["year_f"]] <- list(
 GDX.list[["year_f_organic"]] <- list(
   domains = c("year", "f", "ORGANIC"),
   ts = paste0("farm to years to ORGANIC status"),
-  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, ORGANIC)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, ORGANIC)], FARMS_EXCLUDED)
 )
 
 
@@ -945,7 +958,7 @@ GDX.list[["year_f_organic"]] <- list(
 GDX.list[["year_f_tf14"]] <- list(
   domains = c("year", "f", "TF14"),
   ts = paste0("farm to years to TF14"),
-  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, TF14)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, TF14)], FARMS_EXCLUDED)
 )
 
 
@@ -956,7 +969,7 @@ GDX.list[["year_f_tf14"]] <- list(
 GDX.list[["year_f_nuts2"]] <- list(
   domains = c("year", "f", "NUTS2"),
   ts = paste0("farm to years to NUTS2"),
-  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, NUTS2)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, NUTS2)], FARMS_EXCLUDED)
 )
 
 
@@ -967,7 +980,7 @@ GDX.list[["year_f_nuts2"]] <- list(
 GDX.list[["year_f_nuts0"]] <- list(
   domains = c("year", "f", "NUTS0"),
   ts = paste0("farm to years to NUTS0"),
-  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, NUTS0)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[TF14%in%CONFIG$tf14.to.include, .(YEAR, ID, NUTS0)], FARMS_EXCLUDED)
 )
 
 
@@ -978,7 +991,7 @@ GDX.list[["year_f_nuts0"]] <- list(
 GDX.list[["year_f_i"]] <- list(
   domains = c("year", "f", "i"),
   ts = paste0("farm to years to activity"),
-  data = unique(anti_join_dt(TABLE_I[, .(YEAR, ID, CROP)], FARMS_VALUE_ADDED_NEGATIVE))
+  data = unique(anti_join_dt(TABLE_I[, .(YEAR, ID, CROP)], FARMS_EXCLUDED))
 )
 
 
@@ -1028,7 +1041,7 @@ GDX.list[["year_nuts0_nuts2_tf14_i_k"]] <- list(
       TABLE_AB[, .(ID, YEAR, NUTS0, NUTS2, TF14)],
       all.x = T, by = c("ID", "YEAR")
     ),
-    anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_VALUE_ADDED_NEGATIVE),
+    anti_join_dt(TABLE_I[, .(ID, YEAR, CROP)], FARMS_EXCLUDED),
     by = c("ID", "YEAR"),
     allow.cartesian = T
   )[, .(YEAR, NUTS0, NUTS2, TF14, CROP, cost_category)]
@@ -1042,7 +1055,7 @@ GDX.list[["year_nuts0_nuts2_tf14_i_k"]] <- list(
 GDX.list[["year_f_nuts0_nuts2_tf14"]] <- list(
   domains = c("year", "f", "nuts0", "nuts2", "tf14"),
   ts = paste0("farm to years to NUTS and TF14"),
-  data = unique(anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0, NUTS2, TF14)], FARMS_VALUE_ADDED_NEGATIVE))
+  data = unique(anti_join_dt(TABLE_AB[, .(YEAR, ID, NUTS0, NUTS2, TF14)], FARMS_EXCLUDED))
 )
 
 
@@ -1057,7 +1070,7 @@ GDX.list[["year_f_nuts0_nuts2_tf14"]] <- list(
 GDX.list[["y"]] <- list(
   domains = c("year", "f", "i"),
   ts = paste0("output value of activity i on farm f"),
-  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, TO)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, TO)], FARMS_EXCLUDED)
 )
 
 
@@ -1106,7 +1119,7 @@ GDX.list[["sd0"]] <- list(
 GDX.list[["w"]] <- list(
   domains = c("year", "f"),
   ts = paste0("farm sampling weight"),
-  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, SYS02)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_AB[, .(YEAR, ID, SYS02)], FARMS_EXCLUDED)
 )
 
 
@@ -1117,7 +1130,7 @@ GDX.list[["w"]] <- list(
 GDX.list[["actlvl"]] <- list(
   domains = c("year", "f", "i"),
   ts = paste0("observed activity level (ha, head, etc.) for unit cost recovery"),
-  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, A)], FARMS_VALUE_ADDED_NEGATIVE)
+  data = anti_join_dt(TABLE_I[, .(YEAR, ID, CROP, A)], FARMS_EXCLUDED)
 )
 
 
