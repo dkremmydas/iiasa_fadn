@@ -45,6 +45,9 @@ $  SET OUTPUT_GDX "E:\iiasa_fadn\database\05_cost_allocation\hpd\results.HU.2014
 
 $ENDIF.controlled
 
+* The band tolerance of dispersion of NUTS2 coefficients around the NUTS0 mean. The band is +/- tolBand * betaBar.
+$if not set BETA_BAND_TOL $set BETA_BAND_TOL 0.50
+
 
 $GDXIN "%HPD_DATA_GDX%"
 
@@ -144,6 +147,9 @@ yn0_tf14(year,nuts0,tf14)$[ SUM(nuts2, year_nuts0_nuts2_tf14(year,nuts0,nuts2,tf
 SET  fn2(f,nuts2)        'farm -> its nuts2 (rebuilt each tf14 iteration)';
 SET  nuts2_run(nuts2)    'nuts2 that have farms in the current (year,nuts0,tf14) solve';
 
+SET  kva(k)              'the value-added residual coefficient (excluded from the NUTS2 band)';
+kva(k)$sameas(k,'VALUE_ADDED') = YES;
+
 
 
 
@@ -186,6 +192,7 @@ Parameters
     sd0_cur(nuts2,k,i)
     w(f)            "farm sampling weight"
     actlvl(f,i)     "observed activity level (ha, head, etc.) for unit cost recovery"
+    nCell(k,i)      "number of NUTS2 in the current solve that estimate (k,i)"
 ;
 
     y(f,i) = SUM{year,y_file(year,f,i)};
@@ -195,9 +202,12 @@ Parameters
     w(f) = SUM{year,w_file(year,f) };
     actlvl(f,i) = SUM{year,actlvl_file(year,f,i) };
 
+
+
 Scalar
     lambdaFit       "relative weight on data-fit term" /0.5/
     epsDiv          "small positive number to avoid division by zero" /1e-9/
+    tolBand         "half-width of the NUTS2 coefficient band around the NUTS0 mean" /%BETA_BAND_TOL%/
 ;
 
 
@@ -220,6 +230,7 @@ Positive Variables
 
 Variables
     e(f,k)          "equation residual"
+    betaBar(k,i)    "NUTS0-wide mean of the estimated per-NUTS2 coefficients"
     zPrior          "prior penalty"
     zFit            "fit penalty"
     z               "total objective"
@@ -231,6 +242,9 @@ Variables
 Equations
     defCost(f,k)        "Leontief technology in value terms"
     coeffSum(nuts2,i)   "sum of coefficients equals 1 due to value-added residual (per nuts2)"
+    defBetaBar(k,i)     "NUTS0 mean of the per-NUTS2 estimated coefficients"
+    betaBandLo(nuts2,k,i) "NUTS2 coefficient >= (1-tolBand) x the NUTS0 mean"
+    betaBandUp(nuts2,k,i) "NUTS2 coefficient <= (1+tolBand) x the NUTS0 mean"
     objPrior            "prior component of HPD objective"
     objFit             "data-fit component of HPD objective"
     objTotal            "total objective"
@@ -245,6 +259,20 @@ defCost(rf,k)$[c(rf,k)]..
 * Equation (46): for each nuts2 x activity, all cost shares incl. value added sum to 1
 coeffSum(nuts2,i)$[ nuts2_run(nuts2) AND SUM{k$beta0_cur(nuts2,k,i),1} ]..
     sum(k$[beta0_cur(nuts2,k,i)], beta(nuts2,k,i)) =E= 1;
+
+* NUTS2 coefficient band: each nuts2's estimated coefficient (except VALUE_ADDED)
+* must stay within +/- tolBand of the NUTS0-wide mean of the estimated coefficients,
+* per (k,i). Only where >= 2 nuts2 estimate (k,i). The "all nuts2 equal" point
+* always satisfies these, so the band never makes a solve infeasible.
+defBetaBar(k,i)$[ nCell(k,i) > 1 AND NOT kva(k) ]..
+    nCell(k,i) * betaBar(k,i)
+      =E= SUM(nuts2$[ nuts2_run(nuts2) AND beta0_cur(nuts2,k,i) ], beta(nuts2,k,i));
+
+betaBandLo(nuts2,k,i)$[ nuts2_run(nuts2) AND beta0_cur(nuts2,k,i) AND NOT kva(k) AND nCell(k,i) > 1 ]..
+    beta(nuts2,k,i) =G= (1 - tolBand) * betaBar(k,i);
+
+betaBandUp(nuts2,k,i)$[ nuts2_run(nuts2) AND beta0_cur(nuts2,k,i) AND NOT kva(k) AND nCell(k,i) > 1 ]..
+    beta(nuts2,k,i) =L= (1 + tolBand) * betaBar(k,i);
 
 * HPD / normal prior penalty: minimize squared normalized deviation from prior means
 objPrior..
@@ -269,6 +297,9 @@ objTotal..
 Model HPD_InputAllocation /
     defCost,
     coeffSum,
+    defBetaBar,
+    betaBandLo,
+    betaBandUp,
     objPrior,
     objFit,
     objTotal,
@@ -322,14 +353,21 @@ LOOP{ yn0_tf14(year,nuts0,tf14),
 *   (THETA / beta0 is already clipped to [0,1] in 05_1's [RHO_DATA].)
     sd0_cur(nuts2,k,i)$[ beta0_cur(nuts2,k,i) AND sd0_cur(nuts2,k,i) < 0.05 ]  = 0.05;
 
+*   number of nuts2 in this solve that estimate (k,i) - gates the NUTS2 band
+    nCell(k,i) = SUM(nuts2$[ nuts2_run(nuts2) AND beta0_cur(nuts2,k,i) ], 1);
+
     option kill = defCost;  option kill = coeffSum;
+    option kill = defBetaBar;  option kill = betaBandLo;  option kill = betaBandUp;
     option kill = objPrior;  option kill = objFit;  option kill = objTotal;
 
-    option kill = beta;  option kill = e;
+    option kill = beta;  option kill = e;  option kill = betaBar;
     option kill = zPrior;  option kill = zFit;  option kill = z;
 
 
     beta.L(nuts2,k,i) = beta0_cur(nuts2,k,i) ;
+
+    betaBar.L(k,i)$[ nCell(k,i) > 1 AND NOT kva(k) ]
+        = SUM(nuts2$[ nuts2_run(nuts2) AND beta0_cur(nuts2,k,i) ], beta0_cur(nuts2,k,i)) / nCell(k,i);
 
 *   coeffSum already implies beta in [0,1]; make it explicit for the solver.
     beta.up(nuts2,k,i) = 1;
@@ -375,6 +413,7 @@ LOOP{ yn0_tf14(year,nuts0,tf14),
 
     report_cell(year,nuts0,nuts2,tf14,"beta0",k,i)$nuts2_run(nuts2)  = beta0_cur(nuts2,k,i);
     report_cell(year,nuts0,nuts2,tf14,"beta",k,i)$nuts2_run(nuts2)   = beta.l(nuts2,k,i);
+    report_cell(year,nuts0,nuts2,tf14,"betaBar",k,i)$[ nuts2_run(nuts2) AND NOT kva(k) ] = betaBar.l(k,i);
 
     report_farm(rf,"beta","%RUN_YEAR%",k,i)$(actlvl(rf,i) ) = SUM(nuts2$fn2(rf,nuts2), beta.l(nuts2,k,i));
 *and (sum(j, y(rf,j)*beta.l(k,j))) > 0
