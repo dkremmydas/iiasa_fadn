@@ -274,6 +274,12 @@ tmp1 <- data.table(
 )
 tmp1[,LINE:= .I]
 
+# Keep only rows carrying a NUTS code. `region_type == "crop_zone"` rows (CZ only) have
+# no `nuts_code`; without this they would map to a synthetic "NA00" nuts2 below, surface
+# as a spurious `<NA>` NUTS0 in the comparison tables and be pooled into the EU benchmark
+# mean (materially so for Labor).
+tmp1 <- tmp1[!is.na(nuts_code)]
+
 # Map benchmark cost items -> master cost categories. Rows whose `item` is not in
 # map_benchmark_cost_to_master are dropped (inner join).
 tmp2 <- merge(

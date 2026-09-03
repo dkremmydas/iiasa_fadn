@@ -237,6 +237,10 @@ tmp1 <- data.table(
 )
 tmp1[,LINE:= .I]
 
+# Drop rows with no NUTS code (`region_type == "crop_zone"`, CZ only) - they cannot be
+# placed on a NUTS0 and would otherwise leak into the CZ benchmark mean/ranges.
+tmp1 <- tmp1[!is.na(nuts_code)]
+
 tmp2 <- merge(
   tmp1,
   ifmcapRtools::list_flat_to_DT(CONFIG$activity_map, c("activity", "activity_ifmcap")),
