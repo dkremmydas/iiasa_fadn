@@ -119,9 +119,9 @@ CONFIG <- list(
     "ISED_V" = c(
       "CAPL", "CARALNDSED", "CARAOTH", "CBERRY", "CGRSTMP", "CNURS", "CPEACH", "CPEAR", "CWINE",
       "CGRPTAB", "CNUT", "CCITRFRUT", "CFRUTTRPL", "COLV", "COLVOIL", "CFLND", "CRG", "CGRSXRG"
-    )
+    ),
 
-    # VALUE_ADDED: relevant to all crops -> intentionally omitted
+    "VALUE_ADDED" = c("CARALNDSED", "CARAOTH", "CGRSTMP", "CFLND", "CRG", "CGRSXRG")
   ),
 
   # The years we are going to make input allocation estimations
