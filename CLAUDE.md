@@ -126,3 +126,39 @@ Each script defines its own `CONFIG` list at the top. When running standalone, o
 `05_2_cost_allocation_hpd.gms` implements a Bayesian HPD (Highest Posterior Density) QCP/NLP model estimating Leontief input-output coefficients per NUTS0 region and year. It is never edited directly to change which regions/years run — that is controlled by the runner batch and `config.ini` variables (`NUTS0_CODES`, `YEARS`).
 
 Parallelization: `tools/run_in_parallel.bat` spawns one GAMS process per (NUTS0, year) pair, capped at `(CPU_COUNT - 1)` concurrent workers using a lock-file mechanism.
+
+## Methods comparison document
+
+When asked to "compare the methods" / "make/update the comparison", the deliverable
+is `E:\iiasa_fadn\database\05_cost_allocation\validation\comparison.md` (or the
+`05_cost_allocation.0N/validation/` copy for a baseline run). Regenerate it from the
+current run's validation reports; keep the same shape:
+
+**Inputs** — only the `05_4_x` report workbooks under
+`05_cost_allocation/validation/`:
+
+- `_report_5_4_3_compare_all_methods.xlsx` → sheets `COMPARISON`
+  (`Per NUTS0 (mean of quantiles)`, `EU level (mean of quantiles)`),
+  `CROP_COST_RATIOS`, `COST_RANGES`.
+- `_report_5_4_1_against_benchmark.xlsx` → `VALIDATION metrics` — only if the
+  document actually presents 05_4_1 RMSE/R².
+- Helper recompute scripts live in `validation/` (`metrics.R`, `dispersion*.R`).
+  State per table whether it is read **direct** from a report block or **recomputed**.
+
+**Methods compared:** `hpd` (method under test), `felicity`, `outval.share`
+(baseline), against references `benchmark` and `chatgpt`.
+
+**Required sections:** (1) what is being compared; (2) data coverage table +
+consequences; (3) how agreement is measured (median ratio, median |log ratio|,
+within 1.5×/2×, Pearson-log / Spearman, cost-structure ratio-to-Wheat); (4) results
+— absolute levels vs benchmark, vs chatgpt, benchmark-vs-chatgpt disagreement, cost
+structure, range overlap; (5) method-by-method assessment; (6) bottom line;
+(7) data issues found. Every table gets an italic `*Src: …*` line naming the exact
+file → sheet → block. Reproduce note at the end.
+
+**Style:** bold marks `hpd` and the two references in row labels; bold on a number
+is explained in an italic note under its table. YEAR 2020 unless told otherwise.
+
+**Band setting (`--BETA_BAND_TOL`):** take the current run's value as given. State
+it once in the header; do **not** add sections or narrative comparing band settings
+(±25 % vs ±50 % vs none) unless explicitly asked for that comparison.
