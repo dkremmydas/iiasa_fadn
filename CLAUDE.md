@@ -163,12 +163,21 @@ disagreement (§4.3), cost structure (§4.4), range overlap (§4.5), benchmark
 aggregated to NUTS0 (§4.6, `Src: COMPARISON → Per NUTS0 - benchmark aggregated to
 NUTS0` — one national point per country: native `region_type=="NUTS0"` row else
 NUTS2 mean); (5) method-by-method assessment; (6) bottom line; (7) data issues
-found. Every table gets an italic `*Src: …*` line naming the exact
-file → sheet → block. Reproduce note at the end.
+found; Appendix A = EU-level verification tables, Appendix B = terminology,
+Appendix C = benchmark data composition (years kept, all-years-vs-filtered shift).
+Every table gets an italic `*Src: …*` line naming the exact file → sheet → block.
+Reproduce note at the end.
 
 **Style:** bold marks `hpd` and the primary references (`benchmark`,
 `chatgpt2020`) in row labels; bold on a number is explained in an italic note
 under its table. YEAR 2020 unless told otherwise.
+
+**Figures:** §4.2 embeds `plots/5_4_3_ratio_to_reference_boxplot.png` (written by
+`05_4_3`'s `[COMPARISON_PLOTS]` block — estimate/reference ratio distributions per
+method × category, faceted vs benchmark / vs chatgpt2020). To rebuild the PDF the
+`pandoc` **must run with the cwd set to the `validation/` folder** (or pass
+`--resource-path`) so the relative `plots/…png` resolves; otherwise the image is
+silently dropped.
 
 **Band setting (`--BETA_BAND_TOL`):** take the current run's value as given. State
 it once in the header; do **not** add sections or narrative comparing band settings

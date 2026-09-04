@@ -218,6 +218,14 @@ CONFIG <- list(
     "Sunflower"               = "Oilseeds"
   ),
 
+  # Benchmark `year` values to keep. validation_data_v2.xlsx spans 2000/01-2019/20;
+  # input costs trended up over that span and DE (which is ~97% of the benchmark rows,
+  # ~70% of them pre-2014) dominates, so pooling all years pulls the benchmark ~10-20%
+  # below a 2020 price level (Crop protection ~-20%, Seeds ~-13%, Fertilizers ~-7%).
+  # This list mirrors 05_4_1's years_map[["2020"]] so the two scripts use the same slice:
+  # effectively DE 2019/20, CZ 2014+2015, ES 2016, AT 2015-2019.
+  benchmark_years_keep = c("2015-2019", "2016", "2014", "2015", "2017", "2018", "2019", "2019/20"),
+
   # Felicity crop -> master crop category (identity map, kept for symmetry with map_fadn_crop_to_master)
   map_felicity_crop_to_master = list(
     "Barley"     = "Barley",
@@ -277,7 +285,10 @@ TABLE_AB <- readRDS(file.path(CONFIG$database_dir, CONFIG$load_folder, "table_AB
 
 ## [BENCHMARK_DATA] ----
 #' ------------------------------------------------------------------------------
-#' We pool data for all years. This is a caveat as the other estimation datasets are only for 2020
+#' The benchmark cost-allocation-paper data. The other estimation datasets are all
+#' YEAR 2020, so we keep only the recent benchmark years (CONFIG$benchmark_years_keep,
+#' = 05_4_1's years_map) rather than pooling 2000/01-2019/20 - the older years sit
+#' well below a 2020 price level and would bias every benchmark comparison down.
 
 tmp1 <- data.table(
   openxlsx::read.xlsx(file.path(CONFIG$benchmark_data_path),
@@ -291,6 +302,10 @@ tmp1[,LINE:= .I]
 # as a spurious `<NA>` NUTS0 in the comparison tables and be pooled into the EU benchmark
 # mean (materially so for Labor).
 tmp1 <- tmp1[!is.na(nuts_code)]
+
+# Keep only the recent benchmark years (see CONFIG$benchmark_years_keep) - year-consistent
+# with the 2020 pipeline and with 05_4_1.
+tmp1 <- tmp1[year %in% CONFIG$benchmark_years_keep]
 
 # Map benchmark cost items -> master cost categories. Rows whose `item` is not in
 # map_benchmark_cost_to_master are dropped (inner join).
@@ -656,6 +671,43 @@ PLOT.list[["5_4_3_Distribution of cost per ha by method and input"]] = ggplot(tm
   labs(title = "Distribution of cost per ha by method (2020, all NUTS2 and crops)", x = NULL, y = "EUR/ha") +
   theme_bw() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1), plot.background = element_rect(fill = "white", color = NA))
+
+
+# Ratio of each estimate to a reference (estimate / reference) per method and cost
+# category, at NUTS0 x crop grain - the visual complement to comparison.md 4.1
+# (vs benchmark) and 4.2 (vs chatgpt2020). Mirrors metrics_helper.R: NUTS0-level
+# values (mean of the per-NUTS2 medians), cells where both sides are > 0.
+tmp6 = dcast(tmp1, NUTS0 + crop.txt + input.txt ~ method, value.var = "cost.ha", fun.aggregate = mean, na.rm = TRUE)
+
+tmp7 = rbindlist(list(
+  melt(tmp6[is.finite(benchmark) & benchmark > 0],
+       id.vars = c("NUTS0", "crop.txt", "input.txt", "benchmark"),
+       measure.vars = c("hpd", "felicity", "outval.share"), variable.name = "method", value.name = "est"
+  )[is.finite(est) & est > 0, .(reference = "vs benchmark (4.1)", method, input.txt, ratio = est / benchmark)],
+  melt(tmp6[is.finite(chatgpt2020) & chatgpt2020 > 0],
+       id.vars = c("NUTS0", "crop.txt", "input.txt", "chatgpt2020"),
+       measure.vars = c("hpd", "felicity", "outval.share"), variable.name = "method", value.name = "est"
+  )[is.finite(est) & est > 0, .(reference = "vs chatgpt2020 (4.2)", method, input.txt, ratio = est / chatgpt2020)]
+))
+tmp7 = tmp7[(reference %like% "benchmark"  & input.txt %in% c("Seeds", "Fertilizers", "Crop protection", "Other crop", "Labor")) |
+            (reference %like% "chatgpt2020" & input.txt %in% c("Seeds", "Fertilizers", "Crop protection"))]
+tmp7[, input.txt := factor(input.txt, levels = c("Seeds", "Fertilizers", "Crop protection", "Other crop", "Labor"))]
+
+PLOT.list[["5_4_3_ratio_to_reference_boxplot"]] = ggplot(tmp7, aes(x = input.txt, y = ratio, fill = method)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey40") +
+  geom_boxplot(outlier.shape = NA, linewidth = 0.3, position = position_dodge2(preserve = "single")) +
+  scale_fill_manual(values = method_colors) +
+  scale_y_log10(breaks = c(0.25, 0.5, 1, 2, 4)) +
+  coord_cartesian(ylim = c(0.2, 5)) +
+  facet_wrap(~reference, ncol = 1, scales = "free_x") +
+  labs(
+    title = "Cost estimate relative to each reference, per method and category",
+    subtitle = "NUTS0 x crop cells, YEAR 2020, q50. Boxes are hpd / felicity / outval.share left-to-right. Box = IQR, bar = median, dashed line = exact agreement (ratio 1). Log y-axis; outliers hidden.",
+    x = NULL, y = "estimate / reference  (log scale)", fill = NULL
+  ) +
+  theme_bw() +
+  theme(plot.background = element_rect(fill = "white", color = NA), legend.position = "top",
+        panel.grid.minor = element_blank())
 
 
 # Ranges -----
