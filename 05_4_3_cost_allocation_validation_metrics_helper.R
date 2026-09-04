@@ -34,7 +34,7 @@ grab <- function(sheet, title) {
 num <- function(x) suppressWarnings(as.numeric(x))
 N0 <- grab("COMPARISON","Per NUTS0 (mean of quantiles)"); EU <- grab("COMPARISON","EU level (mean of quantiles)")
 RAW <- grab("COMPARISON","Raw data"); RAW[, cost.ha := num(cost.ha)]
-for (m in c("benchmark","chatgpt","felicity","hpd","outval.share")) { N0[,(m):=num(get(m))]; EU[,(m):=num(get(m))] }
+for (m in c("benchmark","chatgpt2020","chatgpt2024","felicity","hpd","outval.share")) { N0[,(m):=num(get(m))]; EU[,(m):=num(get(m))] }
 
 ag <- function(D, est, ref, by="input.txt") {
   d <- D[is.finite(get(est)) & is.finite(get(ref)) & get(est)>0 & get(ref)>0]
@@ -53,12 +53,16 @@ sh <- function(D, ref, lbl) {
   print(rbindlist(lapply(c("hpd","felicity","outval.share"), function(m) ag(D2,m,ref,by=NULL)), fill=TRUE))
 }
 sh(N0,"benchmark","LEVELS vs BENCHMARK -- NUTS0")
-sh(N0,"chatgpt","LEVELS vs CHATGPT -- NUTS0")
-cat("\n===== BENCHMARK vs CHATGPT -- NUTS0 =====\n"); print(ag(N0,"chatgpt","benchmark"))
+sh(N0,"chatgpt2020","LEVELS vs CHATGPT-2020 -- NUTS0 (primary)")
+sh(N0,"chatgpt2024","LEVELS vs CHATGPT-2024 -- NUTS0 (secondary, post-inflation)")
+cat("\n===== BENCHMARK vs CHATGPT-2020 -- NUTS0 =====\n"); print(ag(N0,"chatgpt2020","benchmark"))
+cat("\n===== BENCHMARK vs CHATGPT-2024 -- NUTS0 =====\n"); print(ag(N0,"chatgpt2024","benchmark"))
+cat("\n===== CHATGPT-2024 vs CHATGPT-2020 -- NUTS0 (the 2020->2024 cost drift) =====\n"); print(ag(N0,"chatgpt2024","chatgpt2020"))
 
 ## structure
 r2w <- function(D) {
-  L <- melt(D, id.vars=c("NUTS0","crop.txt","input.txt"), measure.vars=c("benchmark","chatgpt","hpd","felicity","outval.share"),
+  L <- melt(D, id.vars=c("NUTS0","crop.txt","input.txt"),
+            measure.vars=intersect(c("benchmark","chatgpt2020","chatgpt2024","hpd","felicity","outval.share"), names(D)),
             variable.name="method", value.name="v")[is.finite(v) & v>0]
   W <- L[crop.txt=="Wheat", .(NUTS0,input.txt,method,vw=v)]
   merge(L[crop.txt!="Wheat"], W, by=c("NUTS0","input.txt","method"))[, rr:=v/vw] }
@@ -68,27 +72,29 @@ sa <- function(est, ref, D=RR) { d <- D[is.finite(get(est)) & is.finite(get(ref)
              w1.5x=round(mean(exp(d$le)>1/1.5 & exp(d$le)<1.5),2), corr=round(cor(log(d[[est]]),log(d[[ref]])),2)) }
 cat("\n===== STRUCTURE (ratio-to-Wheat) pooled =====\n")
 print(rbindlist(list(sa("hpd","benchmark"),sa("felicity","benchmark"),sa("outval.share","benchmark"),
-                     sa("hpd","chatgpt"),sa("felicity","chatgpt"),sa("outval.share","chatgpt"),sa("chatgpt","benchmark"))))
+                     sa("hpd","chatgpt2020"),sa("felicity","chatgpt2020"),sa("outval.share","chatgpt2020"),
+                     sa("hpd","chatgpt2024"),
+                     sa("chatgpt2020","benchmark"),sa("chatgpt2024","benchmark"))))
 
 cat("\n===== RANGE OVERLAP (pooled) =====\n"); print(grab("COST_RANGES","Range overlap by method pair (pooled over inputs)"))
 
 cat("\n===== coverage: n non-zero cells by input x method =====\n")
 print(dcast(RAW[is.finite(cost.ha) & cost.ha>0], input.txt ~ method, fun.aggregate=length))
 cat("\ncountries per method:\n")
-for (mm in c("benchmark","chatgpt","hpd","felicity","outval.share"))
+for (mm in c("benchmark","chatgpt2020","chatgpt2024","hpd","felicity","outval.share"))
   cat(sprintf("  %-13s %d\n", mm, uniqueN(substr(RAW[method==mm & is.finite(cost.ha) & cost.ha>0]$NUTS2,1,2))))
 
 cat("\n===== EU all-estimated-costs =====\n")
-print(EU[input.txt=="All estimated costs", .(crop.txt, chatgpt=round(chatgpt), hpd=round(hpd), felicity=round(felicity))])
+print(EU[input.txt=="All estimated costs", .(crop.txt, chatgpt2020=round(chatgpt2020), chatgpt2024=round(chatgpt2024), hpd=round(hpd), felicity=round(felicity))])
 cat("\n===== EU by category (Fertilizers/Seeds/Crop protection) =====\n")
 print(EU[input.txt %in% c("Fertilizers","Seeds","Crop protection"),
-  .(input.txt, crop.txt, benchmark=round(benchmark), chatgpt=round(chatgpt), hpd=round(hpd), felicity=round(felicity), outval=round(outval.share))][order(input.txt,crop.txt)], nrow=60)
+  .(input.txt, crop.txt, benchmark=round(benchmark), chatgpt2020=round(chatgpt2020), chatgpt2024=round(chatgpt2024), hpd=round(hpd), felicity=round(felicity), outval=round(outval.share))][order(input.txt,crop.txt)], nrow=60)
 
 
 ## ---- benchmark aggregated to NUTS0 (native NUTS0 rows, else NUTS2 mean) : feeds comparison.md section 4.6 ----
 cat("\n\n######### BENCHMARK AGGREGATED TO NUTS0 (comparison.md 4.6) #########\n")
 BN0 <- grab("COMPARISON","Per NUTS0 - benchmark aggregated to NUTS0")
-for (m in c("benchmark","benchmark_blended","chatgpt","felicity","hpd","outval.share"))
+for (m in c("benchmark","benchmark_blended","chatgpt2020","chatgpt2024","felicity","hpd","outval.share"))
   if (m %in% names(BN0)) BN0[,(m):=num(get(m))]
 
 sh(BN0, "benchmark", "LEVELS vs BENCHMARK -- aggregated to NUTS0")

@@ -13,7 +13,8 @@
 #' 2. The **cost-allocation-paper benchmark** data (also used in `05_4_1`).
 #' 3. A **strawman** allocation that splits each farm's costs in proportion to crop output value.
 #' 4. A **ChatGPT-compiled** set of per-crop mineral-fertiliser, seed and crop-protection
-#'    cost estimates (NUTS0-level, 2024 basis).
+#'    cost estimates (NUTS0-level), on a 2020 and a 2024 cost basis, kept as two
+#'    reference sets `chatgpt2020` and `chatgpt2024`.
 #'
 #'
 #' Author: Dimitrios Kremmydas
@@ -73,7 +74,7 @@ CONFIG <- list(
   # Felicity estimation results
   felicity_econometric_method_csv = "%external_data_dir%\\distribution_nuts2_costs_and_input_quantity_econometric_with_pure_observed_benchmark_with_year_Fel.csv",
 
-  # ChatGPT-compiled input-cost estimates (mineral fertiliser, seed, crop protection) by NUTS0 x crop (2024 basis).
+  # ChatGPT-compiled input-cost estimates (mineral fertiliser, seed, crop protection) by NUTS0 x crop x cost-year (2020 and 2024 bases; `Year` column).
   chatgpt_costs_xlsx = "%external_data_dir%\\validation_chatgpt_costs_by_crop.xlsx",
 
   # The GLOBIOM estimations with the HPD method
@@ -227,13 +228,24 @@ CONFIG <- list(
     "Wheat"      = "Wheat"
   ),
 
-  # ChatGPT crop label -> master crop category
+  # ChatGPT crop label -> master crop category. Several raw crops map to the same
+  # master (Common+Durum wheat -> Wheat; Rapeseed+Sunflower+Soybeans -> Oilseeds;
+  # Oats+Rye/triticale -> Other Cereals); [ALL_METHODS_DATA] then collapses them to
+  # one value per master with an unweighted mean, exactly as the benchmark and
+  # felicity crop maps do. Cotton and Rice are not in the file.
   map_chatgpt_crop_to_master = list(
-    "Potatoes"     = "Potato",
-    "Grain maize"  = "Maize",
-    "Common wheat" = "Wheat",
-    "Barley"       = "Barley",
-    "Rapeseed"     = "Oilseeds"
+    "Potatoes"                 = "Potato",
+    "Grain maize"              = "Maize",
+    "Common wheat"             = "Wheat",
+    "Durum wheat"              = "Wheat",
+    "Barley"                   = "Barley",
+    "Oats"                     = "Other Cereals",
+    "Rye / triticale"          = "Other Cereals",
+    "Rapeseed"                 = "Oilseeds",
+    "Sunflower"                = "Oilseeds",
+    "Soybeans"                 = "Oilseeds",
+    "Field peas / broad beans" = "Protein crops",
+    "Sugar beet"               = "Sugar beet"
   ),
 
   # Where to save a report file of this step
@@ -437,23 +449,29 @@ FELICITY_DATA = merge(
 ## [CHATGPT_DATA] ----
 #' ------------------------------------------------------------------------------
 #' A ChatGPT-compiled set of input-cost estimates (EUR/ha) - mineral fertiliser, seed,
-#' crop protection and a partial total - one value per NUTS0 x crop, on a 2024 basis (see
-#' the file's Methodology sheet). The four cost columns map to masters "Fertilizers" /
-#' "Seeds" / "Crop protection" / "All estimated costs"; the fertiliser column is narrower
-#' than FADN IFERT_V (mineral only, excludes lime / organic manure / spreading - closest to
-#' Felicity's NPK), and the total is variable costs only (no fixed overheads / depreciation /
-#' unpaid labour - see map_chatgpt_cost_to_master). NUTS0-level, so placed on a synthetic
-#' NUTS2 code "<NUTS0>00" exactly as BENCHMARK_DATA does. YEAR is forced to "2020" to line
-#' up with the other methods, though the underlying basis is 2024.
+#' crop protection and a partial total - one value per NUTS0 x raw crop x cost basis
+#' (see the file's Methodology sheet). The file's `Year` column carries two cost
+#' bases, 2020 and 2024; we keep them as two separate reference sets, `chatgpt2020`
+#' and `chatgpt2024` (`method = paste0("chatgpt", Year)`). Raw crops are mapped to
+#' master categories via map_chatgpt_crop_to_master (12 raw -> 8 masters; several
+#' raw crops share a master and are averaged in [ALL_METHODS_DATA]). The four cost
+#' columns map to
+#' masters "Fertilizers" / "Seeds" / "Crop protection" / "All estimated costs"; the
+#' fertiliser column is narrower than FADN IFERT_V (mineral only, excludes lime /
+#' organic manure / spreading - closest to Felicity's NPK), and the total is variable
+#' costs only (no fixed overheads / depreciation / unpaid labour - see
+#' map_chatgpt_cost_to_master). NUTS0-level, so placed on a synthetic NUTS2 code
+#' "<NUTS0>00" exactly as BENCHMARK_DATA does. YEAR is forced to "2020" (the pipeline
+#' year) for both bases so they line up with the other methods in the comparison.
 
 tmp1 = data.table(
   openxlsx::read.xlsx(file.path(CONFIG$chatgpt_costs_xlsx), sheet = "Estimates")
 )
-setnames(tmp1, 1:7, c("NUTS0", "CROP", "Mineral fertiliser cost", "Seed cost", "Crop protection cost", "Total variable cost", "YEAR.src"))
+setnames(tmp1, 1:7, c("NUTS0", "CROP", "Mineral fertiliser cost", "Seed cost", "Crop protection cost", "Total variable cost", "cost_year"))
 
 tmp2 = melt(
-  tmp1[, .(NUTS0, CROP, `Mineral fertiliser cost`, `Seed cost`, `Crop protection cost`, `Total variable cost`)],
-  id.vars = c("NUTS0", "CROP"), variable.name = "chatgpt_cost", value.name = "cost.ha"
+  tmp1[, .(NUTS0, CROP, cost_year, `Mineral fertiliser cost`, `Seed cost`, `Crop protection cost`, `Total variable cost`)],
+  id.vars = c("NUTS0", "CROP", "cost_year"), variable.name = "chatgpt_cost", value.name = "cost.ha"
 )
 tmp2[, `:=`(cost.ha = as.numeric(cost.ha), chatgpt_cost = as.character(chatgpt_cost))]
 
@@ -468,6 +486,7 @@ tmp4 = merge(tmp3, data.table(
 ), by = "CROP")
 
 CHATGPT_DATA = tmp4[, .(
+  method    = paste0("chatgpt", cost_year),
   YEAR      = "2020",
   NUTS2     = paste0(NUTS0, "00"),
   crop.txt,
@@ -500,8 +519,8 @@ ALL_METHODS_DATA = rbindlist(use.names=T,list(
   #Benchmark data
   BENCHMARK_DATA[,.(method="benchmark", quantile="q50",YEAR="2020",cost.ha=mean( value)),by=.(NUTS2=nuts2, crop.txt, input.txt)],
 
-  #ChatGPT crop-budget estimates - fertiliser/seed/protection + partial total (NUTS0-level, 2024 basis, labelled 2020)
-  CHATGPT_DATA[,.(method="chatgpt", cost.ha=mean(cost.ha)),by=.(NUTS2, YEAR, crop.txt, input.txt, quantile)]
+  #ChatGPT crop-budget estimates - fertiliser/seed/protection + partial total, split into a 2020 and a 2024 cost basis (chatgpt2020 / chatgpt2024), both labelled YEAR 2020
+  CHATGPT_DATA[,.(cost.ha=mean(cost.ha)),by=.(method, NUTS2, YEAR, crop.txt, input.txt, quantile)]
 
 ))
 
@@ -576,7 +595,7 @@ BENCHMARK_NUTS0 = merge(
 setcolorder(BENCHMARK_NUTS0, c(
   "YEAR", "quantile", "NUTS0", "crop.txt", "input.txt",
   "benchmark", "benchmark_src", "n_src", "benchmark_blended",
-  "hpd", "felicity", "outval.share", "chatgpt"
+  "hpd", "felicity", "outval.share"
 ))
 
 EXCEL.list[["COMPARISON"]][["Per NUTS0 - benchmark aggregated to NUTS0"]] = BENCHMARK_NUTS0
@@ -587,7 +606,7 @@ EXCEL.list[["COMPARISON"]][["Per NUTS0 - benchmark aggregated to NUTS0"]] = BENC
 #' Visual comparison of the three cost-estimation methods (hpd, felicity, outval.share)
 #' for YEAR 2020, q50.
 
-method_colors = c(hpd = "#2166ac", felicity = "#b2182b", outval.share = "#1a9850", chatgpt = "#762a83")
+method_colors = c(hpd = "#2166ac", felicity = "#b2182b", outval.share = "#1a9850", chatgpt2020 = "#762a83", chatgpt2024 = "#9970ab")
 
 tmp1 = ALL_METHODS_DATA[YEAR == 2020 & quantile == "q50"]
 
@@ -605,7 +624,7 @@ PLOT.list[["5_4_3_EU level - cost per ha by crop and input"]] = ggplot(tmp2, aes
 # Pairwise agreement: hpd vs each of the other methods, one point per NUTS2 x crop x input
 tmp3 = dcast(tmp1, NUTS2 + crop.txt + input.txt ~ method, value.var = "cost.ha")
 
-for (other_method in c("felicity", "outval.share", "chatgpt")) {
+for (other_method in c("felicity", "outval.share", "chatgpt2020", "chatgpt2024")) {
 
   tmp4 = tmp3[!is.na(hpd) & !is.na(get(other_method))]
 
@@ -653,8 +672,9 @@ PLOT.list[["5_4_3_Distribution of cost per ha by method and input"]] = ggplot(tm
 #' Note: the quantiles are taken over the per-NUTS2 central values carried in
 #' ALL_METHODS_DATA - for `hpd` and `felicity` that value is itself the NUTS2 q50 (median
 #' farm), so this is the spread of NUTS2 medians, NOT the farm-level cost distribution.
-#' Note: `benchmark` and `chatgpt` sit on a single synthetic NUTS2 per country, so their
-#' NUTS0-level range is a point (q25 == q75); their EU-level range (across countries) is real.
+#' Note: `benchmark`, `chatgpt2020` and `chatgpt2024` sit on a single synthetic NUTS2 per
+#' country, so their NUTS0-level range is a point (q25 == q75); their EU-level range
+#' (across countries) is real.
 
 tmp1 <- ALL_METHODS_DATA[quantile == "q50" & is.finite(cost.ha) & cost.ha > 0]
 
@@ -683,9 +703,9 @@ setcolorder(COST_RANGES, c("region_type", "YEAR", "NUTS0", "method", "crop.txt",
 #' Q25-Q75 ranges overlap (closed-interval test), and - when both methods have a genuine
 #' spread - what fraction of the tighter range is shared. `pct_ranges_overlapping` is a
 #' level-tolerant agreement check: two methods can disagree on the central value yet still
-#' have overlapping spreads. For `benchmark` / `chatgpt` at NUTS0 level the range is a
-#' point, so `overlaps` there just tests whether that single value falls inside the other
-#' method's within-country IQR (and `shared_cover` is undefined).
+#' have overlapping spreads. For `benchmark` / `chatgpt2020` / `chatgpt2024` at NUTS0 level
+#' the range is a point, so `overlaps` there just tests whether that single value falls
+#' inside the other method's within-country IQR (and `shared_cover` is undefined).
 
 tmp1 <- COST_RANGES[, .(region_type, YEAR, NUTS0, crop.txt, input.txt, method, n, q25, q75)]
 
@@ -767,7 +787,7 @@ CROP_COST_RATIOS <- dcast(
 tmp3 <- melt(
   CROP_COST_RATIOS,
   id.vars       = c("YEAR", "NUTS0", "NUTS2", "input.txt", "crop.txt", "benchmark"),
-  measure.vars  = intersect(c("hpd", "felicity", "outval.share", "chatgpt"), names(CROP_COST_RATIOS)),
+  measure.vars  = intersect(c("hpd", "felicity", "outval.share", "chatgpt2020", "chatgpt2024"), names(CROP_COST_RATIOS)),
   variable.name = "method", value.name = "ratio"
 )[is.finite(ratio) & is.finite(benchmark) & ratio > 0 & benchmark > 0]
 tmp3[, `:=`(

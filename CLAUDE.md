@@ -149,7 +149,11 @@ current run's validation reports; keep the same shape:
   State per table whether it is read **direct** from a report block or **recomputed**.
 
 **Methods compared:** `hpd` (method under test), `felicity`, `outval.share`
-(baseline), against references `benchmark` and `chatgpt`.
+(baseline), against references `benchmark`, `chatgpt2020` and `chatgpt2024`. The
+`validation_chatgpt_costs_by_crop.xlsx` file carries a `Year` column (2020 and
+2024 cost bases); 05_4_3 keeps them as two reference sets. `chatgpt2020` is the
+primary (matches the YEAR-2020 pipeline); `chatgpt2024` (≈ 1.30× higher,
+post-inflation) is a secondary bound. Headline §4.2–§4.5 use `chatgpt2020`.
 
 **Required sections:** (1) what is being compared; (2) data coverage table +
 consequences; (3) how agreement is measured (median ratio, median |log ratio|,
@@ -162,8 +166,9 @@ NUTS2 mean); (5) method-by-method assessment; (6) bottom line; (7) data issues
 found. Every table gets an italic `*Src: …*` line naming the exact
 file → sheet → block. Reproduce note at the end.
 
-**Style:** bold marks `hpd` and the two references in row labels; bold on a number
-is explained in an italic note under its table. YEAR 2020 unless told otherwise.
+**Style:** bold marks `hpd` and the primary references (`benchmark`,
+`chatgpt2020`) in row labels; bold on a number is explained in an italic note
+under its table. YEAR 2020 unless told otherwise.
 
 **Band setting (`--BETA_BAND_TOL`):** take the current run's value as given. State
 it once in the header; do **not** add sections or narrative comparing band settings
