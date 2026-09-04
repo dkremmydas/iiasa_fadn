@@ -521,6 +521,67 @@ EXCEL.list[["COMPARISON"]] = list(
 )
 
 
+## [BENCHMARK_NUTS0] Benchmark reduced to one national point per country ----
+#' ------------------------------------------------------------------------------
+#' The [BENCHMARK_DATA] path pads nuts_code -> nuts2 with no region_type filter, so
+#' the "Per NUTS0 (mean of quantiles)" benchmark for a country is an unweighted
+#' blend of every region tier it has: for DE that is its native NUTS0 row plus ~13
+#' NUTS1 and ~40 NUTS2 rows (and NUTS1 "DE1" pads to "DE10", colliding with the
+#' real NUTS2 code); ES has no NUTS0 row at all. Since the benchmark is dominated
+#' by Germany, that blend lets Germany's within-country spread drive the pooled
+#' metrics.
+#'
+#' Here we take exactly ONE benchmark value per NUTS0 x crop x cost: the file's
+#' native `region_type == "NUTS0"` rows where the country has them for that
+#' crop x cost (AT, CZ, and DE for Seeds / Fertilizers / Crop protection / Other
+#' crop - DE has no Labor benchmark at any tier), and an unweighted mean of the
+#' `region_type == "NUTS2"` rows where it does not (ES). Years are pooled and the
+#' YEAR label is forced to "2020", exactly as [ALL_METHODS_DATA] does for the
+#' benchmark. The validation file carries no area / weight column, so the ES
+#' roll-up is unweighted. The estimation methods keep the existing unweighted
+#' NUTS0 aggregation (mean of the per-NUTS2 medians).
+#'
+#' Deliverable feeds a new "Per NUTS0 - benchmark aggregated to NUTS0" block in the
+#' COMPARISON sheet; §4.1-§4.5 and every other block are unchanged.
+
+# native NUTS0 rows + NUTS2 rows only (drop NUTS1; crop_zone is already gone)
+tmp1 = BENCHMARK_DATA[region_type %in% c("NUTS0", "NUTS2")]
+tmp1[, NUTS0 := substr(nuts_code, 1, 2)]
+
+# per (NUTS0, crop, cost): does the country have a native NUTS0 row?
+tmp2 = tmp1[, .(has_n0 = any(region_type == "NUTS0")), by = .(NUTS0, crop.txt, input.txt)]
+
+# keep the native NUTS0 rows where they exist, else the NUTS2 rows
+tmp3 = merge(tmp1, tmp2, by = c("NUTS0", "crop.txt", "input.txt"))
+tmp4 = tmp3[(has_n0 & region_type == "NUTS0") | (!has_n0 & region_type == "NUTS2")]
+
+# one benchmark value per NUTS0 x crop x cost (mean over years / item variants / NUTS2)
+tmp5 = tmp4[, .(
+  benchmark     = mean(value, na.rm = TRUE),
+  benchmark_src = fifelse(any(region_type == "NUTS0"), "NUTS0", "NUTS2 mean"),
+  n_src         = .N
+), by = .(NUTS0, crop.txt, input.txt)]
+tmp5[, `:=`(YEAR = "2020", quantile = "q50")]
+
+# the other methods aggregated to NUTS0 exactly as "Per NUTS0 (mean of quantiles)";
+# keep the blended benchmark alongside for a side-by-side reference
+tmp6 = dcast(ALL_METHODS_DATA, YEAR + quantile + NUTS0 + crop.txt + input.txt ~ method,
+             value.var = "cost.ha", fun.aggregate = mean, na.rm = TRUE)
+setnames(tmp6, "benchmark", "benchmark_blended")
+
+BENCHMARK_NUTS0 = merge(
+  tmp6, tmp5,
+  by = c("YEAR", "quantile", "NUTS0", "crop.txt", "input.txt"), all = TRUE
+)
+setcolorder(BENCHMARK_NUTS0, c(
+  "YEAR", "quantile", "NUTS0", "crop.txt", "input.txt",
+  "benchmark", "benchmark_src", "n_src", "benchmark_blended",
+  "hpd", "felicity", "outval.share", "chatgpt"
+))
+
+EXCEL.list[["COMPARISON"]][["Per NUTS0 - benchmark aggregated to NUTS0"]] = BENCHMARK_NUTS0
+
+
 ## [COMPARISON_PLOTS] ----
 #' ------------------------------------------------------------------------------
 #' Visual comparison of the three cost-estimation methods (hpd, felicity, outval.share)

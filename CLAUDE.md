@@ -142,7 +142,10 @@ current run's validation reports; keep the same shape:
   `CROP_COST_RATIOS`, `COST_RANGES`.
 - `_report_5_4_1_against_benchmark.xlsx` → `VALIDATION metrics` — only if the
   document actually presents 05_4_1 RMSE/R².
-- Helper recompute scripts live in `validation/` (`metrics.R`, `dispersion*.R`).
+- The recompute helper is `05_4_3_cost_allocation_validation_metrics_helper.R`
+  (repo root): reads the `_report_5_4_3` workbook and prints the §4.1–§4.4/§4.6
+  metrics, writes nothing. Run from `code/` with no args (or
+  `load_folder=05_cost_allocation.0N` for a baseline).
   State per table whether it is read **direct** from a report block or **recomputed**.
 
 **Methods compared:** `hpd` (method under test), `felicity`, `outval.share`
@@ -151,9 +154,12 @@ current run's validation reports; keep the same shape:
 **Required sections:** (1) what is being compared; (2) data coverage table +
 consequences; (3) how agreement is measured (median ratio, median |log ratio|,
 within 1.5×/2×, Pearson-log / Spearman, cost-structure ratio-to-Wheat); (4) results
-— absolute levels vs benchmark, vs chatgpt, benchmark-vs-chatgpt disagreement, cost
-structure, range overlap; (5) method-by-method assessment; (6) bottom line;
-(7) data issues found. Every table gets an italic `*Src: …*` line naming the exact
+— absolute levels vs benchmark (§4.1), vs chatgpt (§4.2), benchmark-vs-chatgpt
+disagreement (§4.3), cost structure (§4.4), range overlap (§4.5), benchmark
+aggregated to NUTS0 (§4.6, `Src: COMPARISON → Per NUTS0 - benchmark aggregated to
+NUTS0` — one national point per country: native `region_type=="NUTS0"` row else
+NUTS2 mean); (5) method-by-method assessment; (6) bottom line; (7) data issues
+found. Every table gets an italic `*Src: …*` line naming the exact
 file → sheet → block. Reproduce note at the end.
 
 **Style:** bold marks `hpd` and the two references in row labels; bold on a number
